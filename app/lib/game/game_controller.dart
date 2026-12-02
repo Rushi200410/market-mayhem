@@ -215,6 +215,10 @@ class GameController extends Notifier<GameUiState> {
     LocalMode mode,
     String? myId,
   ) {
+    if (setup.companyCount < minCompanies) {
+      return 'A game needs at least $minCompanies companies.';
+    }
+
     _difficulty = setup.difficulty;
     _random = Random();
 
