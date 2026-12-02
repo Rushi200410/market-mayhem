@@ -136,6 +136,80 @@ void main() {
     expect(GameEngine.apply(game, wishes.first), isA<Applied>());
   });
 
+  test('a bot with Rights Issue uses it on a company it already owns', () {
+    GameState game = newCardGame(
+      players: 2,
+      hands: <String, List<GameCard>>{
+        'p1': <GameCard>[act('r1', ActionKind.rightsIssue)],
+        'p2': <GameCard>[],
+      },
+    );
+    game = game.withPlayer(game
+        .findPlayer('p1')!
+        .copyWith(holdings: <String, int>{'c1': 10}));
+
+    bool played = false;
+    for (int seed = 0; seed < 10; seed++) {
+      for (final Command c in _choose(game, 'p1', seed: seed)) {
+        if (c is PlayActionCard && c.cardId == 'r1') {
+          played = true;
+          expect(c.companyId, 'c1');
+          expect(c.quantity, inInclusiveRange(1, 10));
+          expect(GameEngine.apply(game, c), isA<Applied>());
+        }
+      }
+    }
+    expect(played, isTrue);
+  });
+
+  test('a bot does not play Rights Issue on a company it owns nothing of',
+      () {
+    final GameState game = newCardGame(
+      players: 2,
+      hands: <String, List<GameCard>>{
+        'p1': <GameCard>[act('r1', ActionKind.rightsIssue)],
+        'p2': <GameCard>[],
+      },
+    );
+    for (int seed = 0; seed < 10; seed++) {
+      expect(
+        _choose(game, 'p1', seed: seed)
+            .whereType<PlayActionCard>()
+            .where((PlayActionCard c) => c.cardId == 'r1'),
+        isEmpty,
+      );
+    }
+  });
+
+  test('a bot protects shares with the Seller Circuit Filter when it expects '
+      'a big fall', () {
+    GameState game = newCardGame(
+      players: 2,
+      hands: <String, List<GameCard>>{
+        'p1': <GameCard>[
+          down('d1', 'c1', 60),
+          act('f1', ActionKind.sellerCircuitFilter),
+        ],
+        'p2': <GameCard>[],
+      },
+    );
+    game = game.withPlayer(game
+        .findPlayer('p1')!
+        .copyWith(holdings: <String, int>{'c1': 10}));
+
+    bool played = false;
+    for (int seed = 0; seed < 10; seed++) {
+      for (final Command c in _choose(game, 'p1', seed: seed)) {
+        if (c is PlayActionCard && c.cardId == 'f1') {
+          played = true;
+          expect(c.companyId, 'c1');
+          expect(GameEngine.apply(game, c), isA<Applied>());
+        }
+      }
+    }
+    expect(played, isTrue);
+  });
+
   test('a bot cannot see other players hidden cards', () {
     final GameState a = newCardGame(
       players: 2,

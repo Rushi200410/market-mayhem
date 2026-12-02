@@ -168,4 +168,49 @@ void main() {
         Codec.configToJson(const GameConfig())..['tradesPerRound'] = 0;
     expect(() => Codec.configFromJson(json), throwsFormatException);
   });
+
+  test('the turn timer setting travels with the config', () {
+    const GameConfig config = GameConfig(turnSeconds: 30);
+    final GameConfig back =
+        Codec.configFromJson(Codec.decode(Codec.encode(Codec.configToJson(config))));
+    expect(back.turnSeconds, 30);
+  });
+
+  test('a config from an older version without a timer means no limit', () {
+    final Map<String, dynamic> json = Codec.configToJson(const GameConfig())
+      ..remove('turnSeconds');
+    expect(Codec.configFromJson(json).turnSeconds, 0);
+  });
+
+  test('a negative turn timer is refused', () {
+    expect(const GameConfig(turnSeconds: -1).validate(), isNotEmpty);
+  });
+
+  test('a saved game keeps hands, deck and seed through JSON', () {
+    final GameState g = _busyGame().copyWith(
+      deck: <GameCard>[up('deck-1', 'c1', 10), down('deck-2', 'c2', 15)],
+      seed: 4242,
+    );
+    final Map<String, dynamic> json = Codec.saveToJson(g);
+    final GameState back =
+        Codec.saveFromJson(Codec.decode(Codec.encode(json)));
+
+    expect(back.seed, 4242);
+    expect(back.deck.map((GameCard c) => c.id), <String>['deck-1', 'deck-2']);
+    expect(back.hands.keys, g.hands.keys);
+    expect(back.hands['p2']!.single.id, 'p2-secret');
+    expect(Codec.encode(Codec.saveToJson(back)), Codec.encode(json));
+  });
+
+  test('a saved game with a missing hands section is rejected', () {
+    final Map<String, dynamic> json =
+        Map<String, dynamic>.of(Codec.publicStateToJson(_busyGame()));
+    expect(() => Codec.saveFromJson(json), throwsA(isA<FormatException>()));
+  });
+
+  test('a view still never contains the seed after saves exist', () {
+    final GameState g = _busyGame().copyWith(seed: 987654);
+    final String json = Codec.encode(Codec.viewToJson(viewFor(g, 'p1')));
+    expect(json.contains('987654'), isFalse);
+  });
 }

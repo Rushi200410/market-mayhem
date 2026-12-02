@@ -1,0 +1,47 @@
+# Runs every test on GitHub's free servers whenever you push.
+# (Public repositories get free minutes; private ones get a monthly free allowance.)
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Engine analyze and test
+        working-directory: packages/mm_engine
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: App analyze and test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Relay logic tests
+        working-directory: relay
+        run: node test/relay_test.mjs

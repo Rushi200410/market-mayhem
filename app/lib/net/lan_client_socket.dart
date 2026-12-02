@@ -12,9 +12,14 @@ class LanClientSocket {
 
   /// Connects to a host. Throws if the host cannot be reached in 6 seconds.
   static Future<LanClientSocket> connect(String host, int port) async {
-    final WebSocket socket = await WebSocket.connect('ws://$host:$port/')
-        .timeout(const Duration(seconds: 6));
-    socket.pingInterval = const Duration(seconds: 5);
+    return connectUrl(Uri.parse('ws://$host:$port/'));
+  }
+
+  /// Connects to any WebSocket address (used for the online relay).
+  static Future<LanClientSocket> connectUrl(Uri url) async {
+    final WebSocket socket = await WebSocket.connect(url.toString())
+        .timeout(const Duration(seconds: 8));
+    socket.pingInterval = const Duration(seconds: 10);
     return LanClientSocket._(socket);
   }
 

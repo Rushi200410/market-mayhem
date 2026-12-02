@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:market_mayhem/features/profile/profile_provider.dart';
+import 'package:market_mayhem/features/settings/settings_provider.dart';
 import 'package:market_mayhem/game/game_controller.dart';
 import 'package:market_mayhem/net/lan_lobby.dart';
 import 'package:market_mayhem/net/net_utils.dart';
@@ -20,6 +21,7 @@ Future<void> waitFor(bool Function() condition, {int millis = 4000}) async {
 ProviderContainer _phone(String name) {
   final ProviderContainer c = ProviderContainer();
   c.read(profileProvider.notifier).update(name: name, avatarIndex: 0);
+  c.read(settingsProvider.notifier).setBotSpeed(BotSpeed.instant);
   addTearDown(() async {
     await c.read(lanLobbyProvider.notifier).leave();
     c.dispose();
@@ -146,6 +148,53 @@ void main() {
         _game(host).pass();
       }
       expect(_ui(host).game!.phase, GamePhase.roundEnd);
+    });
+
+    test('a player who lost connection can take the seat back, a stranger '
+        'cannot', () async {
+      final ProviderContainer host = _phone('Host');
+      final ProviderContainer friend = _phone('Friend');
+      final ProviderContainer stranger = _phone('Stranger');
+      await _lobby(host).startHosting();
+      final String address = '127.0.0.1:${_lobbyState(host).port}';
+      final String code = _lobbyState(host).room;
+      await _lobby(friend).join(address: address, code: code);
+      await waitFor(() => _lobbyState(host).seats.length == 2);
+      expect(
+        _lobby(host).startGame(
+            const GameSetup(mode: LocalMode.lanHost, companyCount: 6)),
+        isNull,
+      );
+      await waitFor(() => _ui(friend).game != null);
+
+      await _lobby(friend).simulateDrop();
+      await waitFor(() => !_ui(host).humanIds.contains('p2'));
+      await waitFor(() => _ui(friend).disconnected);
+
+      // Someone who was never in the game cannot take the seat.
+      await _lobby(stranger).join(address: address, code: code);
+      await waitFor(() => _lobbyState(stranger).status != null);
+      expect(_lobbyState(stranger).status, contains('already started'));
+      expect(_ui(host).humanIds, <String>{'p1'});
+
+      // The real player can.
+      expect(await _lobby(friend).rejoin(), isNull);
+      await waitFor(() => _ui(host).humanIds.contains('p2'));
+      await waitFor(() => !_ui(friend).disconnected);
+      expect(_ui(friend).myId, 'p2');
+      expect(
+        _lobbyState(host).seats.firstWhere((LobbySeat s) => s.id == 'p2').isBot,
+        isFalse,
+      );
+
+      if (_ui(host).game!.currentPlayerId == 'p1') _game(host).pass();
+      await waitFor(() => _ui(friend).game!.currentPlayerId == 'p2');
+      expect(_game(friend).pass(), isNull);
+    });
+
+    test('rejoin without ever having joined explains itself', () async {
+      final ProviderContainer friend = _phone('Friend');
+      expect(await _lobby(friend).rejoin(), contains('nothing to reconnect'));
     });
 
     test('the room can hold at most $maxSeats seats', () async {

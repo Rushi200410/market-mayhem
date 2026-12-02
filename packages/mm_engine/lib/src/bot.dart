@@ -1,10 +1,10 @@
 import 'dart:math';
 
 import 'cards.dart';
+import 'config.dart';
 import 'commands.dart';
 import 'company.dart';
 import 'game_state.dart';
-import 'money.dart';
 import 'player.dart';
 import 'view.dart';
 
@@ -357,11 +357,84 @@ class Bot {
             ));
           }
         case ActionKind.rightsIssue:
+          // Shares are issued at a discount, so every extra share is an
+          // instant gain. Pick the company where that gain is largest, keep
+          // 20% of the cash back, and count a bad forecast against it.
+          final ActionRules rules = game.config.rules;
+          final Map<String, int> forecast = _signals(view);
+          Company? rightsPick;
+          int rightsQty = 0;
+          int rightsValue = 0;
+          for (final Company c in game.companies) {
+            if (c.bankrupt || c.price.minor <= 0) continue;
+            int qty = me.sharesOf(c.id) * rules.rightsMaxBp ~/ 10000;
+            final int available = game.availableShares(c.id);
+            if (qty > available) qty = available;
+            final int issue = c.price
+                .percentBp(10000 - rules.rightsDiscountBp,
+                    game.config.roundingMode)
+                .minor;
+            if (issue <= 0) continue;
+            final int affordable = me.cash.minor * 8 ~/ 10 ~/ issue;
+            if (qty > affordable) qty = affordable;
+            if (qty <= 0) continue;
+            final int gain = (c.price.minor - issue) * qty;
+            final int badForecast = min(0, forecast[c.id]!) * qty;
+            final int value = gain + badForecast;
+            if (value > rightsValue) {
+              rightsValue = value;
+              rightsQty = qty;
+              rightsPick = c;
+            }
+          }
+          if (rightsPick != null) {
+            out.add(_Option(
+              PlayActionCard(
+                commandId: newId(),
+                playerId: me.id,
+                cardId: card.id,
+                companyId: rightsPick.id,
+                quantity: rightsQty,
+              ),
+              rightsValue,
+            ));
+          }
+        case ActionKind.sellerCircuitFilter:
+          // Protects shares the bot holds when its own cards predict a fall
+          // bigger than the filter allows. The bot only knows its own cards,
+          // so it counts half of the saving.
+          final int floorBp = game.config.rules.sellerFloorBp;
+          final Map<String, int> fall = _signals(view);
+          Company? floorPick;
+          int floorValue = 0;
+          for (final Company c in game.companies) {
+            if (c.bankrupt || c.price.minor <= 0) continue;
+            final int held = me.sharesOf(c.id);
+            final int drop = -fall[c.id]!;
+            if (held == 0 || drop <= 0) continue;
+            final int allowed = c.price.minor * floorBp ~/ 10000;
+            final int saved = (drop - allowed) * held ~/ 2;
+            if (saved > floorValue) {
+              floorValue = saved;
+              floorPick = c;
+            }
+          }
+          if (floorPick != null) {
+            out.add(_Option(
+              PlayActionCard(
+                commandId: newId(),
+                playerId: me.id,
+                cardId: card.id,
+                companyId: floorPick.id,
+              ),
+              floorValue,
+            ));
+          }
         case ActionKind.loanOnStock:
         case ActionKind.buyerCircuitFilter:
-        case ActionKind.sellerCircuitFilter:
-          // Not used by computer players yet: they need planning across
-          // rounds. A human can still use them.
+          // Not used by computer players: a loan needs repayment planning
+          // across rounds, and a buyer filter needs knowledge of rivals'
+          // hidden cards. A human can still use them.
           break;
       }
     }

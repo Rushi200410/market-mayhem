@@ -32,7 +32,6 @@ class GameCard {
         marketBp = null,
         action = null;
 
-
   const GameCard.marketMove({
     required this.id,
     required this.name,

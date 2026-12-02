@@ -105,6 +105,7 @@ class GameConfig {
     ],
     this.endVotePercent = 50,
     this.finalizationHaircutBp = 0,
+    this.turnSeconds = 0,
   });
 
   /// Cash every player starts with.
@@ -140,6 +141,12 @@ class GameConfig {
   /// this haircut (basis points; 0 = full value, 1000 = 10% less).
   final int finalizationHaircutBp;
 
+  /// Seconds a person has for one turn; 0 means no limit. The engine does not
+  /// enforce it (it has no clock): the host app passes the player's turn when
+  /// time runs out. It lives here so every phone in a LAN game shows the same
+  /// countdown.
+  final int turnSeconds;
+
   /// Returns a list of problems; empty means the config is valid.
   List<String> validate() {
     final List<String> problems = <String>[];
@@ -158,6 +165,9 @@ class GameConfig {
     final int? rounds = maxRounds;
     if (rounds != null && rounds < 1) {
       problems.add('maxRounds must be at least 1 when set.');
+    }
+    if (turnSeconds < 0 || turnSeconds > 600) {
+      problems.add('turnSeconds must be between 0 and 600.');
     }
     problems.addAll(rules.validate());
     if (endVotePercent < 0 || endVotePercent > 99) {

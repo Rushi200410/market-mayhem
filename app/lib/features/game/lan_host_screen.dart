@@ -18,7 +18,10 @@ import 'option_choice.dart';
 /// The host's lobby: shows the room code, who has joined, and the game
 /// options. The host's phone runs the game for everyone.
 class LanHostScreen extends ConsumerStatefulWidget {
-  const LanHostScreen({super.key});
+  const LanHostScreen({super.key, this.online = false});
+
+  /// True for an online room (through the relay) instead of a Wi-Fi room.
+  final bool online;
 
   @override
   ConsumerState<LanHostScreen> createState() => _LanHostScreenState();
@@ -39,8 +42,10 @@ class _LanHostScreenState extends ConsumerState<LanHostScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final String? error =
-          await ref.read(lanLobbyProvider.notifier).startHosting();
+      final LanLobbyController lobby = ref.read(lanLobbyProvider.notifier);
+      final String? error = widget.online
+          ? await lobby.startOnlineHosting()
+          : await lobby.startHosting();
       if (!mounted) return;
       setState(() {
         _error = error;
@@ -87,7 +92,8 @@ class _LanHostScreenState extends ConsumerState<LanHostScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const ScreenHeader(title: 'Host a LAN game'),
+              ScreenHeader(
+                  title: widget.online ? 'Host an online room' : 'Host a LAN game'),
               const SizedBox(height: 16),
               if (_starting)
                 const Center(child: CircularProgressIndicator())
@@ -95,8 +101,15 @@ class _LanHostScreenState extends ConsumerState<LanHostScreen> {
                 Text(_error ?? 'Could not start.',
                     style: const TextStyle(color: AppColors.bear))
               else ...<Widget>[
+                if (lobby.status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(lobby.status!,
+                        style: const TextStyle(color: AppColors.bear)),
+                  ),
                 _RoomCard(
                   room: lobby.room,
+                  online: widget.online,
                   addresses: <String>[
                     for (final String a in lobby.addresses) '$a$port',
                   ],
@@ -188,9 +201,14 @@ class _LanHostScreenState extends ConsumerState<LanHostScreen> {
 }
 
 class _RoomCard extends StatelessWidget {
-  const _RoomCard({required this.room, required this.addresses});
+  const _RoomCard({
+    required this.room,
+    required this.addresses,
+    required this.online,
+  });
 
   final String room;
+  final bool online;
   final List<String> addresses;
 
   @override
@@ -213,7 +231,14 @@ class _RoomCard extends StatelessWidget {
                   letterSpacing: 8,
                   fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          if (addresses.isEmpty)
+          if (online)
+            const Text(
+              'Tell your friends this code. They open Online Room → Join a '
+              'room and type it in. Everyone needs internet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            )
+          else if (addresses.isEmpty)
             const Text(
               'No Wi-Fi address found. Turn on Wi-Fi or a hotspot.',
               textAlign: TextAlign.center,

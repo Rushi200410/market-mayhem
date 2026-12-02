@@ -12,6 +12,7 @@ dependencies:
   flutter_riverpod: ^2.5.1
   mm_engine:
     path: ../packages/mm_engine
+  shared_preferences: ^2.3.0
 
 dev_dependencies:
   flutter_test:

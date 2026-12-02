@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_engine/mm_engine.dart';
+import 'package:market_mayhem/features/settings/settings_provider.dart';
 import 'package:market_mayhem/game/game_controller.dart';
 
 ProviderContainer _container() {
   final ProviderContainer c = ProviderContainer();
   addTearDown(c.dispose);
+  // These tests check the rules, not the pacing: computer players act at once.
+  c.read(settingsProvider.notifier).setBotSpeed(BotSpeed.instant);
   return c;
 }
 

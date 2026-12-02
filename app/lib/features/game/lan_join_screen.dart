@@ -8,12 +8,16 @@ import '../../core/widgets/market_scaffold.dart';
 import '../../core/widgets/screen_header.dart';
 import '../../net/lan_discovery.dart';
 import '../../net/lan_lobby.dart';
+import '../../net/net_utils.dart';
 import '../../net/protocol.dart';
 import 'lan_widgets.dart';
 
 /// Join a game hosted on another phone on the same Wi-Fi or hotspot.
 class LanJoinScreen extends ConsumerStatefulWidget {
-  const LanJoinScreen({super.key});
+  const LanJoinScreen({super.key, this.online = false});
+
+  /// True to join an online room by code instead of searching the Wi-Fi.
+  final bool online;
 
   @override
   ConsumerState<LanJoinScreen> createState() => _LanJoinScreenState();
@@ -31,7 +35,7 @@ class _LanJoinScreenState extends ConsumerState<LanJoinScreen> {
     _lobby = ref.read(lanLobbyProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _lobby.leave();
-      await _lobby.startDiscovery();
+      if (!widget.online) await _lobby.startDiscovery();
     });
   }
 
@@ -44,9 +48,13 @@ class _LanJoinScreenState extends ConsumerState<LanJoinScreen> {
 
   Future<void> _connect() async {
     setState(() => _error = null);
-    await _lobby.stopDiscovery();
-    final String? error =
-        await _lobby.join(address: _address.text, code: _code.text);
+    final String? error;
+    if (widget.online) {
+      error = await _lobby.joinOnline(code: _code.text);
+    } else {
+      await _lobby.stopDiscovery();
+      error = await _lobby.join(address: _address.text, code: _code.text);
+    }
     if (!mounted) return;
     setState(() => _error = error);
   }
@@ -73,7 +81,8 @@ class _LanJoinScreenState extends ConsumerState<LanJoinScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const ScreenHeader(title: 'Join a LAN game'),
+              ScreenHeader(
+                  title: widget.online ? 'Join an online room' : 'Join a LAN game'),
               const SizedBox(height: 16),
               if (inRoom) ...<Widget>[
                 Text('Joined room ${lobby.room}',
@@ -87,6 +96,30 @@ class _LanJoinScreenState extends ConsumerState<LanJoinScreen> {
                 const Center(
                   child: Text('Waiting for the host to start the game…',
                       style: TextStyle(color: AppColors.textMuted)),
+                ),
+              ] else if (widget.online) ...<Widget>[
+                TextField(
+                  key: const Key('onlineCodeField'),
+                  controller: _code,
+                  maxLength: onlineCodeLength,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Room code (6 letters or digits)',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_error != null || lobby.status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(_error ?? lobby.status!,
+                        style: const TextStyle(color: AppColors.bear)),
+                  ),
+                GoldButton(
+                  label: lobby.connecting ? 'Connecting…' : 'Join',
+                  icon: Icons.login,
+                  onPressed: lobby.connecting ? null : _connect,
                 ),
               ] else ...<Widget>[
                 const Text('Games found on this network',

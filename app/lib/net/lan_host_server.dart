@@ -4,17 +4,40 @@ import 'dart:io';
 
 import 'protocol.dart';
 
-/// One phone connected to the host.
+/// One phone connected to the host, whether directly (LAN) or through the
+/// online relay. The host only needs to send text to it and to disconnect it.
 class HostConnection {
-  HostConnection(this.id, this.socket);
+  HostConnection(this.id, this.sendText, this.closeNow);
 
-  final int id;
-  final WebSocket socket;
+  final String id;
+  final void Function(String text) sendText;
+  final void Function() closeNow;
+}
+
+/// What the lobby needs from a host-side transport. The LAN server and the
+/// online relay both provide it, so the lobby does not care which is used.
+abstract class HostServer {
+  /// Sends one message. Errors on a dead connection are ignored (the
+  /// disconnect callback will fire).
+  void send(HostConnection to, Map<String, dynamic> message) {
+    try {
+      to.sendText(jsonEncode(message));
+    } catch (_) {}
+  }
+
+  /// Sends a final error message, then disconnects.
+  Future<void> refuse(HostConnection to, String message) async {
+    send(to, <String, dynamic>{'t': Msg.error, 'message': message});
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    to.closeNow();
+  }
+
+  Future<void> close();
 }
 
 /// A small WebSocket server that runs on the host's phone. It only moves
 /// messages: all game rules stay in the engine.
-class LanHostServer {
+class LanHostServer extends HostServer {
   LanHostServer({
     required this.onMessage,
     required this.onDisconnect,
@@ -25,7 +48,8 @@ class LanHostServer {
   final void Function(HostConnection connection) onDisconnect;
 
   HttpServer? _server;
-  final Map<int, HostConnection> _connections = <int, HostConnection>{};
+  final Map<String, HostConnection> _connections = <String, HostConnection>{};
+  final Map<String, WebSocket> _sockets = <String, WebSocket>{};
   int _nextId = 1;
 
   /// The port actually in use, or null if the server is not running.
@@ -53,8 +77,15 @@ class LanHostServer {
       final WebSocket socket = await WebSocketTransformer.upgrade(request);
       // Detects phones that disappeared (screen off, left the Wi-Fi).
       socket.pingInterval = const Duration(seconds: 5);
-      final HostConnection connection = HostConnection(_nextId++, socket);
-      _connections[connection.id] = connection;
+      final String id = 'c${_nextId++}';
+      late final HostConnection connection;
+      connection = HostConnection(
+        id,
+        (String text) => socket.add(text),
+        () => _drop(connection),
+      );
+      _connections[id] = connection;
+      _sockets[id] = socket;
 
       socket.listen(
         (dynamic data) {
@@ -80,35 +111,23 @@ class LanHostServer {
 
   void _drop(HostConnection connection, {bool closeSocket = true}) {
     if (_connections.remove(connection.id) == null) return;
+    final WebSocket? socket = _sockets.remove(connection.id);
     if (closeSocket) {
       try {
-        connection.socket.close();
+        socket?.close();
       } catch (_) {}
     }
     onDisconnect(connection);
   }
 
-  /// Sends one message. Errors on a dead connection are ignored (the
-  /// disconnect callback will fire).
-  void send(HostConnection to, Map<String, dynamic> message) {
-    try {
-      to.socket.add(jsonEncode(message));
-    } catch (_) {}
-  }
-
-  /// Sends a final error message, then closes the connection.
-  Future<void> refuse(HostConnection to, String message) async {
-    send(to, <String, dynamic>{'t': Msg.error, 'message': message});
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    _drop(to);
-  }
-
+  @override
   Future<void> close() async {
-    final List<HostConnection> all = _connections.values.toList();
+    final List<WebSocket> all = _sockets.values.toList();
     _connections.clear();
-    for (final HostConnection c in all) {
+    _sockets.clear();
+    for (final WebSocket s in all) {
       try {
-        await c.socket.close();
+        await s.close();
       } catch (_) {}
     }
     await _server?.close(force: true);

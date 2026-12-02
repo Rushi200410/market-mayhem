@@ -8,12 +8,15 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/sparkline.dart';
 import '../../core/widgets/trend_badge.dart';
 import '../../game/game_controller.dart';
+import 'activity_feed.dart';
 import 'cards_sheet.dart';
 import 'game_helpers.dart';
+import 'player_seat.dart';
 import 'players_sheet.dart';
 import 'trade_sheet.dart';
 
-/// The trading screen for the player whose turn it is.
+/// The trading screen, laid out like a table: other players sit around the
+/// edges, your own seat is at the bottom, and the market is in the middle.
 class MarketBoard extends ConsumerWidget {
   const MarketBoard({super.key});
 
@@ -26,10 +29,110 @@ class MarketBoard extends ConsumerWidget {
     if (game == null || me == null) return const SizedBox.shrink();
 
     final bool myTurn = game.currentPlayerId == me.id;
+    final List<Player> others = <Player>[
+      for (final Player p in game.players)
+        if (p.id != me.id) p,
+    ];
+
+    Widget seat(Player p, {bool isMe = false}) => PlayerSeat(
+          game: game,
+          player: p,
+          isActive: game.phase == GamePhase.trading &&
+              game.currentPlayerId == p.id &&
+              ui.handoverFor == null,
+          isMe: isMe,
+          thinking: ui.thinkingBotId == p.id,
+          turnStartedAt: ui.turnStartedAt,
+          maxChips: isMe ? 8 : 3,
+        );
+
+    final Widget table = _Table(
+      game: game,
+      ui: ui,
+      me: me,
+      enabled: myTurn,
+    );
 
     return Column(
       children: <Widget>[
-        _PlayerPanel(game: game, me: me),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints c) {
+              final bool wide = c.maxWidth >= 720 && others.length >= 2;
+              if (wide) {
+                // Seats down both sides of the table.
+                final List<Player> left = <Player>[
+                  for (int i = 0; i < others.length; i += 2) others[i],
+                ];
+                final List<Player> right = <Player>[
+                  for (int i = 1; i < others.length; i += 2) others[i],
+                ];
+                Widget column(List<Player> list) => SizedBox(
+                      width: 210,
+                      child: ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: <Widget>[
+                          for (final Player p in list)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: seat(p),
+                            ),
+                        ],
+                      ),
+                    );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    column(left),
+                    Expanded(child: table),
+                    column(right),
+                  ],
+                );
+              }
+              // Phones: seats in a row along the top edge.
+              return Column(
+                children: <Widget>[
+                  if (others.isNotEmpty)
+                    SizedBox(
+                      height: 116,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                        children: <Widget>[
+                          for (final Player p in others)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              // Clipped (not overflowing) if a seat holds many chips.
+                              child: SizedBox(
+                                width: 168,
+                                child: ClipRect(
+                                  child: OverflowBox(
+                                    alignment: Alignment.topCenter,
+                                    maxHeight: double.infinity,
+                                    child: seat(p),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(child: table),
+                ],
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              seat(me, isMe: true),
+              _MyInfo(game: game, me: me),
+            ],
+          ),
+        ),
         if (ui.message != null)
           Container(
             width: double.infinity,
@@ -38,72 +141,142 @@ class MarketBoard extends ConsumerWidget {
             child: Text(ui.message!,
                 style: const TextStyle(color: AppColors.textPrimary)),
           ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(12),
-            children: <Widget>[
-              for (final Company c in game.companies)
-                _CompanyTile(
-                  game: game,
-                  company: c,
-                  me: me,
-                  enabled: myTurn,
-                ),
-            ],
-          ),
-        ),
         _ActionBar(game: game, me: me, myTurn: myTurn),
       ],
     );
   }
 }
 
-class _PlayerPanel extends ConsumerWidget {
-  const _PlayerPanel({required this.game, required this.me});
+/// Net worth, rank and loans for the viewer.
+class _MyInfo extends StatelessWidget {
+  const _MyInfo({required this.game, required this.me});
 
   final GameState game;
   final Player me;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final List<Company> chair = chairmanships(game, me.id);
+  Widget build(BuildContext context) {
+    final Money owed = me.loans.fold<Money>(
+      Money.zero,
+      (Money a, Loan l) => a + l.outstanding,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 4),
+      child: Text(
+        'Net worth ${rupees(netWorthOf(game, me))} · Rank ${rankOf(game, me.id)}'
+        '${owed.minor > 0 ? ' · Loans owed ${rupees(owed)}' : ''}',
+        style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+      ),
+    );
+  }
+}
+
+/// The middle of the table: round tracker, newest move, and the companies.
+class _Table extends StatelessWidget {
+  const _Table({
+    required this.game,
+    required this.ui,
+    required this.me,
+    required this.enabled,
+  });
+
+  final GameState game;
+  final GameUiState ui;
+  final Player me;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? current = game.currentPlayerId;
+    final bool botThinking = ui.thinkingBotId != null;
+
     return Container(
-      padding: const EdgeInsets.all(12),
-      color: AppColors.navy700,
-      child: Row(
+      margin: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.goldDark, width: 2),
+        gradient: const RadialGradient(
+          radius: 1.1,
+          colors: <Color>[AppColors.navy700, AppColors.navy900],
+        ),
+      ),
+      child: Column(
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(me.name,
-                    style: const TextStyle(
-                        color: AppColors.gold, fontWeight: FontWeight.w800)),
-                Text('Cash ${rupees(me.cash)}',
-                    style: const TextStyle(color: AppColors.textPrimary)),
-                Text(
-                  'Net worth ${rupees(netWorthOf(game, me))}  ·  '
-                  'Rank ${rankOf(game, me.id)}',
-                  style: const TextStyle(
-                      color: AppColors.textMuted, fontSize: 12),
-                ),
-                if (chair.isNotEmpty)
-                  Text('Chairman: ${chair.map((Company c) => c.name).join(', ')}',
-                      style: const TextStyle(
-                          color: AppColors.gold, fontSize: 12)),
-                if (me.loans.isNotEmpty)
-                  Text(
-                    'Loans: ${rupees(me.loans.fold<Money>(Money.zero, (Money a, Loan l) => a + l.outstanding))} owed',
-                    style:
-                        const TextStyle(color: AppColors.bear, fontSize: 12),
+          Row(
+            children: <Widget>[
+              _Pill(text: 'Round ${game.round}'),
+              const SizedBox(width: 6),
+              _Pill(
+                text: 'Trade ${game.opportunity}/${game.config.tradesPerRound}',
+              ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  botThinking
+                      ? '${nameOf(game, ui.thinkingBotId)} is thinking…'
+                      : (current == me.id
+                          ? 'Your turn'
+                          : "${nameOf(game, current)}'s turn"),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: current == me.id ? AppColors.gold : AppColors.textMuted,
+                    fontWeight: FontWeight.w800,
                   ),
-              ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LastMoveBanner(game: game),
+          const SizedBox(height: 8),
+          Expanded(
+            child: GridView.builder(
+              itemCount: game.companies.length,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 210,
+                mainAxisExtent: 188,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemBuilder: (BuildContext context, int i) => _CompanyTile(
+                game: game,
+                company: game.companies[i],
+                me: me,
+                enabled: enabled,
+              ),
             ),
           ),
+          ActivityFeed(game: game),
         ],
       ),
     );
   }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.navy900,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.gold),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: AppColors.gold,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
 }
 
 class _CompanyTile extends ConsumerWidget {
@@ -124,81 +297,121 @@ class _CompanyTile extends ConsumerWidget {
     final Money change = lastChange(company);
     final int owned = me.holdings[company.id] ?? 0;
     final int available = game.availableShares(company.id);
-    final bool chairman = chairmanOf(game, company.id) == me.id;
+    final String? chairman = chairmanOf(game, company.id);
     final bool canTrade = enabled && !company.bankrupt;
+    final Color accent = companyColor(company.id);
 
-    return Card(
-      color: AppColors.navy800,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        onTap: () => _showDetail(context),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      company.name + (company.bankrupt ? ' (bankrupt)' : ''),
-                      style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16),
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _showDetail(context),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.navy800,
+          borderRadius: BorderRadius.circular(14),
+          border: Border(
+            left: BorderSide(color: accent, width: 5),
+            top: const BorderSide(color: AppColors.navy700),
+            right: const BorderSide(color: AppColors.navy700),
+            bottom: const BorderSide(color: AppColors.navy700),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    company.bankrupt ? '${company.name} (bankrupt)' : company.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
                     ),
                   ),
-                  if (chairman)
-                    const Padding(
-                      padding: EdgeInsets.only(right: 8),
-                      child: Icon(Icons.workspace_premium,
-                          color: AppColors.gold, size: 18),
+                ),
+                if (chairman == me.id)
+                  const Icon(Icons.workspace_premium,
+                      color: AppColors.gold, size: 16),
+              ],
+            ),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    rupees(company.price),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.gold,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
                     ),
-                  if (change.minor != 0)
-                    TrendBadge(
-                      text: rupees(change, plus: true),
-                      isPositive: change.minor > 0,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: <Widget>[
-                  Text(rupees(company.price),
-                      style: const TextStyle(
-                          color: AppColors.gold,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800)),
-                  const Spacer(),
-                  Text('You own $owned · Bank has $available',
-                      style: const TextStyle(
-                          color: AppColors.textMuted, fontSize: 12)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: <Widget>[
-                  Expanded(
+                  ),
+                ),
+                if (change.minor != 0)
+                  TrendBadge(
+                    text: rupees(change, plus: true),
+                    isPositive: change.minor > 0,
+                  ),
+              ],
+            ),
+            Sparkline(
+              values: <int>[for (final Money m in company.priceHistory) m.minor],
+              height: 22,
+              color: accent,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              chairman == null
+                  ? 'No Chairman'
+                  : 'Chairman: ${nameOf(game, chairman)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
+            ),
+            Text(
+              'You own $owned · Bank $available',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
+            ),
+            const Spacer(),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: SizedBox(
+                    height: 32,
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero),
                       onPressed: canTrade && available > 0
                           ? () => showTradeSheet(context, company.id, true)
                           : null,
                       child: const Text('Buy'),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: SizedBox(
+                    height: 32,
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero),
                       onPressed: canTrade && owned > 0
                           ? () => showTradeSheet(context, company.id, false)
                           : null,
                       child: const Text('Sell'),
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -222,9 +435,11 @@ class _CompanyTile extends ConsumerWidget {
             const SizedBox(height: 8),
             Sparkline(
               values: <int>[for (final Money m in company.priceHistory) m.minor],
+              color: companyColor(company.id),
             ),
             const SizedBox(height: 8),
-            Text('Price ${rupees(company.price)}  ·  '
+            Text(
+                'Price ${rupees(company.price)}  ·  '
                 'Min ${rupees(company.minPrice)}  ·  Max ${rupees(company.maxPrice)}',
                 style: const TextStyle(color: AppColors.textMuted)),
             Text('Total shares ${company.totalShares}',
@@ -283,9 +498,8 @@ class _ActionBar extends ConsumerWidget {
             IconButton(
               tooltip: 'Loans',
               icon: const Icon(Icons.account_balance, color: AppColors.gold),
-              onPressed: me.loans.isEmpty
-                  ? null
-                  : () => showLoansSheet(context),
+              onPressed:
+                  me.loans.isEmpty ? null : () => showLoansSheet(context),
             ),
           ],
         ),

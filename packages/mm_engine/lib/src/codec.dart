@@ -135,6 +135,7 @@ class Codec {
         'roundSteps': <String>[for (final RoundStep s in c.roundSteps) s.name],
         'endVotePercent': c.endVotePercent,
         'finalizationHaircutBp': c.finalizationHaircutBp,
+        'turnSeconds': c.turnSeconds,
         'rules': <String, dynamic>{
           'currencyUpBp': c.rules.currencyUpBp,
           'currencyDownBp': c.rules.currencyDownBp,
@@ -167,6 +168,8 @@ class Codec {
       endVotePercent: _int(j['endVotePercent'], 'endVotePercent'),
       finalizationHaircutBp:
           _int(j['finalizationHaircutBp'], 'finalizationHaircutBp'),
+      turnSeconds:
+          j['turnSeconds'] == null ? 0 : _int(j['turnSeconds'], 'turnSeconds'),
       rules: ActionRules(
         currencyUpBp: _int(r['currencyUpBp'], 'currencyUpBp'),
         currencyDownBp: _int(r['currencyDownBp'], 'currencyDownBp'),
@@ -556,6 +559,37 @@ class Codec {
       },
       finalResults:
           j['finalResults'] == null ? null : finalFromJson(j['finalResults']),
+    );
+  }
+
+  // -------------------------------------------------------------- save file
+
+  /// The COMPLETE game, including every hand, the deck and the seed, so a
+  /// game can be saved on the host's own device and resumed later.
+  ///
+  /// This is private data. It must only be written to the device's own
+  /// storage and must never be sent to another phone.
+  static Map<String, dynamic> saveToJson(GameState s) => <String, dynamic>{
+        ...publicStateToJson(s),
+        'hands': <String, dynamic>{
+          for (final MapEntry<String, List<GameCard>> e in s.hands.entries)
+            e.key: <Map<String, dynamic>>[
+              for (final GameCard c in e.value) cardToJson(c),
+            ],
+        },
+        'deck': <Map<String, dynamic>>[
+          for (final GameCard c in s.deck) cardToJson(c),
+        ],
+        'seed': s.seed,
+      };
+
+  static GameState saveFromJson(Object? raw) {
+    final Map<String, dynamic> j = _map(raw, 'saved game');
+    final GameState pub = publicStateFromJson(j);
+    return pub.copyWith(
+      hands: _cardMap(j['hands'], 'hands'),
+      deck: _cards(j['deck'], 'deck'),
+      seed: _int(j['seed'], 'seed'),
     );
   }
 

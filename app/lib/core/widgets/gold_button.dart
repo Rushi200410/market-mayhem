@@ -42,16 +42,13 @@ class GoldButton extends StatelessWidget {
                     Icon(icon, color: AppColors.navy900),
                     const SizedBox(width: 10),
                   ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.navy900,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.navy900,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ],

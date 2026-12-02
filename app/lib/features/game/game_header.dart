@@ -6,10 +6,16 @@ import 'game_helpers.dart';
 
 /// Round, opportunity and whose turn it is. Always visible during play.
 class GameHeader extends StatelessWidget {
-  const GameHeader({super.key, required this.game, required this.onQuit});
+  const GameHeader({
+    super.key,
+    required this.game,
+    required this.onQuit,
+    required this.onPause,
+  });
 
   final GameState game;
   final VoidCallback onQuit;
+  final VoidCallback onPause;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +64,12 @@ class GameHeader extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Pause menu',
+            icon: const Icon(Icons.pause_circle_outline,
+                color: AppColors.textMuted),
+            onPressed: onPause,
           ),
           IconButton(
             tooltip: 'Quit game',

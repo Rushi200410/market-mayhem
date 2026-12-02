@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The local player's identity. Kept in memory only for now;
-/// saving it to SQLite comes in a later phase.
+import '../../core/storage/key_value_store.dart';
+
+/// The local player's identity. Saved on the phone.
 class PlayerProfile {
   const PlayerProfile({required this.name, required this.avatarIndex});
 
@@ -28,12 +31,33 @@ class Avatars {
   static IconData at(int index) => icons[index % icons.length];
 }
 
+const String _profileKey = 'mm.profile.v1';
+
 class ProfileNotifier extends Notifier<PlayerProfile> {
   @override
-  PlayerProfile build() => const PlayerProfile(name: 'Player', avatarIndex: 0);
+  PlayerProfile build() {
+    const PlayerProfile fallback = PlayerProfile(name: 'Player', avatarIndex: 0);
+    final String? text = ref.read(keyValueStoreProvider).read(_profileKey);
+    if (text == null) return fallback;
+    try {
+      final Object? j = jsonDecode(text);
+      if (j is Map<String, dynamic> &&
+          j['name'] is String &&
+          (j['name'] as String).trim().isNotEmpty &&
+          j['avatar'] is int) {
+        return PlayerProfile(
+            name: j['name'] as String, avatarIndex: j['avatar'] as int);
+      }
+    } catch (_) {}
+    return fallback;
+  }
 
   void update({required String name, required int avatarIndex}) {
     state = PlayerProfile(name: name, avatarIndex: avatarIndex);
+    ref.read(keyValueStoreProvider).write(
+          _profileKey,
+          jsonEncode(<String, dynamic>{'name': name, 'avatar': avatarIndex}),
+        );
   }
 }
 

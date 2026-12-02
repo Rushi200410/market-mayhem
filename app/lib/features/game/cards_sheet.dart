@@ -5,19 +5,7 @@ import 'package:mm_engine/mm_engine.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../game/game_controller.dart';
-import 'game_helpers.dart';
-
-String _cardLine(GameState game, GameCard card) {
-  if (card.isMarketWide) {
-    final double pct = card.marketBp! / 100;
-    return 'All companies ${pct > 0 ? '+' : ''}${trimNumber(pct)}%';
-  }
-  if (card.delta != null) {
-    final Company? c = game.findCompany(card.companyId ?? '');
-    return '${c?.name ?? card.companyId} ${rupees(card.delta!, plus: true)}';
-  }
-  return card.description;
-}
+import 'game_card_view.dart';
 
 /// Shows the current viewer's private cards, with a hide toggle.
 void showCardsSheet(BuildContext context) {
@@ -70,22 +58,34 @@ class _CardsSheet extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: !ui.cardsVisible
-                ? const Center(
-                    child: Text('Cards hidden',
-                        style: TextStyle(color: AppColors.textMuted)))
-                : ListView(
-                    controller: scroll,
-                    padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              controller: scroll,
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: <Widget>[
+                  if (!ui.cardsVisible)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text('Cards are face down. Tap Show to look.',
+                          style: TextStyle(color: AppColors.textMuted)),
+                    ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 12,
                     children: <Widget>[
                       for (final GameCard card in view.myHand)
-                        _CardTile(
+                        _CardSlot(
                           game: game,
                           card: card,
+                          faceDown: !ui.cardsVisible,
                           canPlay: myTurn && card.isAction,
                         ),
                     ],
                   ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -93,39 +93,31 @@ class _CardsSheet extends ConsumerWidget {
   }
 }
 
-class _CardTile extends ConsumerWidget {
-  const _CardTile({
+class _CardSlot extends ConsumerWidget {
+  const _CardSlot({
     required this.game,
     required this.card,
+    required this.faceDown,
     required this.canPlay,
   });
 
   final GameState game;
   final GameCard card;
+  final bool faceDown;
   final bool canPlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final Color color = card.isAction
-        ? AppColors.gold
-        : (card.isPositive ? AppColors.bull : AppColors.bear);
-    return Card(
-      color: AppColors.navy700,
-      child: ListTile(
-        leading: Icon(card.isAction ? Icons.bolt : Icons.style, color: color),
-        title: Text(card.name,
-            style: TextStyle(color: color, fontWeight: FontWeight.w700)),
-        subtitle: Text(
-          card.isAction ? card.description : _cardLine(game, card),
-          style: const TextStyle(color: AppColors.textMuted),
-        ),
-        trailing: card.isAction
-            ? TextButton(
-                onPressed: canPlay ? () => _play(context, ref) : null,
-                child: const Text('Play'),
-              )
-            : null,
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        GameCardView(game: game, card: card, faceDown: faceDown),
+        if (card.isAction && !faceDown)
+          TextButton(
+            onPressed: canPlay ? () => _play(context, ref) : null,
+            child: const Text('Play'),
+          ),
+      ],
     );
   }
 

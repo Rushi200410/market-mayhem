@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/routing/app_routes.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/coming_soon.dart';
 import '../../core/widgets/market_scaffold.dart';
 import '../../core/widgets/screen_header.dart';
 import '../../game/game_controller.dart';
@@ -46,7 +45,7 @@ class GameModeScreen extends StatelessWidget {
     _GameMode(
       title: 'Online Room',
       description: 'Create a room and share the code.',
-      requirement: 'Needs internet',
+      requirement: 'Needs internet + a free relay (see Settings)',
       icon: Icons.public,
     ),
   ];
@@ -60,13 +59,13 @@ class GameModeScreen extends StatelessWidget {
         Navigator.of(context)
             .pushNamed(AppRoutes.setup, arguments: LocalMode.passAndPlay);
       case 'LAN Game':
-        _chooseLan(context);
+        _choose(context, AppRoutes.lanHost, AppRoutes.lanJoin);
       default:
-        showComingSoon(context, mode.title);
+        _choose(context, AppRoutes.onlineHost, AppRoutes.onlineJoin);
     }
   }
 
-  void _chooseLan(BuildContext context) {
+  void _choose(BuildContext context, String hostRoute, String joinRoute) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.navy800,
@@ -80,7 +79,7 @@ class GameModeScreen extends StatelessWidget {
               subtitle: const Text('Your phone runs the game for everyone.'),
               onTap: () {
                 Navigator.of(ctx).pop();
-                Navigator.of(context).pushNamed(AppRoutes.lanHost);
+                Navigator.of(context).pushNamed(hostRoute);
               },
             ),
             ListTile(
@@ -89,7 +88,7 @@ class GameModeScreen extends StatelessWidget {
               subtitle: const Text('Connect to a friend who is hosting.'),
               onTap: () {
                 Navigator.of(ctx).pop();
-                Navigator.of(context).pushNamed(AppRoutes.lanJoin);
+                Navigator.of(context).pushNamed(joinRoute);
               },
             ),
           ],

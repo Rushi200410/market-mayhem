@@ -1,0 +1,15 @@
+# Market Mayhem online relay: a tiny WebSocket forwarder on Cloudflare Workers.
+# It never sees or stores game rules, hands or decks; it only passes messages
+# between the host phone and the players in one room.
+name = "market-mayhem-relay"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# SQLite-backed Durable Objects are the kind available on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

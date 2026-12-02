@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/routing/app_routes.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/coming_soon.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/market_scaffold.dart';
+import '../../game/game_controller.dart';
+import '../../game/save_store.dart';
 import '../profile/profile_provider.dart';
 
 class MainMenuScreen extends ConsumerWidget {
@@ -14,6 +15,7 @@ class MainMenuScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final PlayerProfile profile = ref.watch(profileProvider);
+    final SavedGameInfo? saved = ref.watch(saveProvider).game;
 
     return MarketScaffold(
       child: LayoutBuilder(
@@ -55,6 +57,24 @@ class MainMenuScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 32),
+                  if (saved != null) ...<Widget>[
+                    GoldButton(
+                      label: 'Continue · ${saved.modeLabel}, round ${saved.round}',
+                      icon: Icons.restore,
+                      onPressed: () {
+                        final String? error = ref
+                            .read(gameControllerProvider.notifier)
+                            .resumeGame();
+                        if (error != null) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(SnackBar(content: Text(error)));
+                          return;
+                        }
+                        Navigator.of(context).pushNamed(AppRoutes.game);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   GoldButton(
                     label: 'Play',
                     icon: Icons.play_arrow,
@@ -70,13 +90,28 @@ class MainMenuScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   GoldButton(
+                    label: 'How to play',
+                    icon: Icons.menu_book,
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.howToPlay),
+                  ),
+                  const SizedBox(height: 12),
+                  GoldButton(
+                    label: 'History',
+                    icon: Icons.history,
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.history),
+                  ),
+                  const SizedBox(height: 12),
+                  GoldButton(
                     label: 'Settings',
                     icon: Icons.settings,
-                    onPressed: () => showComingSoon(context, 'Settings'),
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.settings),
                   ),
                   const SizedBox(height: 24),
                   const Text(
-                    'All companies and money in this game are fictional.',
+                    'Company names are for fun. Prices, cards and money are invented.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                   ),

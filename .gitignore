@@ -1,4 +1,23 @@
-.dart_tool/ 
-build/ 
-.packages 
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec.lock
 *.iml
+.idea/
+.vscode/
+
+# Node / Cloudflare relay
+node_modules/
+.wrangler/
+.dev.vars
+
+# Secrets and signing keys: NEVER commit these
+*.jks
+*.keystore
+key.properties
+.env
+
+# OS
+.DS_Store
+Thumbs.db

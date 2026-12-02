@@ -7,11 +7,11 @@ class Msg {
   static const int version = 1;
 
   // Player -> host
-  static const String join = 'join'; // {code, name, avatar, v}
+  static const String join = 'join'; // {code, name, avatar, v, token?}
   static const String command = 'cmd'; // {command: {...}}
 
   // Host -> player
-  static const String welcome = 'welcome'; // {playerId, room}
+  static const String welcome = 'welcome'; // {playerId, room, token}
   static const String lobby = 'lobby'; // {seats: [...]}
   static const String view = 'view'; // {view: {...}}
   static const String reject = 'reject'; // {message}

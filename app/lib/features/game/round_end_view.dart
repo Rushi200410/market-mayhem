@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mm_engine/mm_engine.dart';
@@ -7,10 +9,12 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/trend_badge.dart';
 import '../../game/game_controller.dart';
+import 'game_card_view.dart';
 import 'game_helpers.dart';
 
-/// Round end: first all cards are revealed (and Chairmen may cancel one
-/// negative card), then the calculated summary is shown.
+/// Round end. Step 1 (before prices are calculated): Chairmen may cancel a
+/// card, everything else stays face down. Step 2 (after): a company-by-company
+/// reveal with the price jumping or crashing, then the round results.
 class RoundEndView extends ConsumerWidget {
   const RoundEndView({super.key});
 
@@ -20,13 +24,15 @@ class RoundEndView extends ConsumerWidget {
     final GameState? game = ui.game;
     if (game == null) return const SizedBox.shrink();
     return game.roundResolved
-        ? _SummaryView(game: game)
-        : _RevealView(game: game, ui: ui);
+        ? _ResolvedView(key: ValueKey<int>(game.round), game: game)
+        : _DecisionView(game: game, ui: ui);
   }
 }
 
-class _RevealView extends ConsumerWidget {
-  const _RevealView({required this.game, required this.ui});
+// ---------------------------------------------------------------- step 1
+
+class _DecisionView extends ConsumerWidget {
+  const _DecisionView({required this.game, required this.ui});
 
   final GameState game;
   final GameUiState ui;
@@ -34,6 +40,18 @@ class _RevealView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final GameController ctl = ref.read(gameControllerProvider.notifier);
+
+    // Companies where a person here is Chairman and may cancel a card.
+    final List<Company> decisions = <Company>[
+      for (final Company c in game.companies)
+        if (_canDecide(c)) c,
+    ];
+
+    int cardCount = 0;
+    for (final Company c in game.companies) {
+      cardCount += RoundResolver.effectsFor(game, c).length;
+    }
+
     return Column(
       children: <Widget>[
         Expanded(
@@ -41,20 +59,63 @@ class _RevealView extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             children: <Widget>[
               const Text(
-                'All cards are revealed. Chairmen may cancel the greatest '
-                'negative card of their company. In a LAN game, Chairmen should choose '
-                'before the host calculates prices.',
-                style: TextStyle(color: AppColors.textMuted),
+                'Trading is over. All cards are in and face down.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.gold,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Center(
+                child: SizedBox(
+                  height: 100,
+                  width: 200,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      for (int i = 0; i < 4; i++)
+                        Positioned(
+                          left: 20.0 + i * 36,
+                          child: Transform.rotate(
+                            angle: (i - 1.5) * 0.12,
+                            child: const CardBack(width: 62, height: 88),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Text(
+                '$cardCount cards will be revealed company by company.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textMuted),
               ),
               if (ui.message != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(ui.message!,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(color: AppColors.bear)),
                 ),
-              const SizedBox(height: 8),
-              for (final Company company in game.companies)
-                _CompanyReveal(game: game, ui: ui, company: company),
+              if (decisions.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                const Text(
+                  'Chairman decisions',
+                  style: TextStyle(
+                    color: AppColors.gold,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Text(
+                  'A Chairman may cancel the greatest negative card of their '
+                  'company. In a LAN game, choose before the host reveals.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
+                for (final Company c in decisions)
+                  _DecisionTile(game: game, company: c),
+              ],
             ],
           ),
         ),
@@ -64,8 +125,8 @@ class _RevealView extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: ui.canControlRound
                 ? GoldButton(
-                    label: 'Calculate prices',
-                    icon: Icons.calculate,
+                    label: 'Reveal results',
+                    icon: Icons.flip,
                     onPressed: ctl.calculatePrices,
                   )
                 : const _WaitingForHost(),
@@ -74,87 +135,313 @@ class _RevealView extends ConsumerWidget {
       ],
     );
   }
+
+  bool _canDecide(Company company) {
+    final String? chairman = chairmanOf(game, company.id);
+    if (chairman == null || !ui.humanIds.contains(chairman)) return false;
+    if (ui.mode != LocalMode.passAndPlay && chairman != ui.viewerId) {
+      return false;
+    }
+    return RoundResolver.greatestNegativeEffect(game, company.id) != null;
+  }
 }
 
-class _CompanyReveal extends ConsumerWidget {
-  const _CompanyReveal({
-    required this.game,
-    required this.ui,
-    required this.company,
-  });
+class _DecisionTile extends ConsumerWidget {
+  const _DecisionTile({required this.game, required this.company});
 
   final GameState game;
-  final GameUiState ui;
   final Company company;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final List<CardEffect> effects = RoundResolver.effectsFor(game, company);
-    final String? chairman = chairmanOf(game, company.id);
+    final String chairman = chairmanOf(game, company.id)!;
     final String? cancelled = game.cancellations[company.id];
     final CardEffect? worst =
         RoundResolver.greatestNegativeEffect(game, company.id);
-    final bool humanChairman = chairman != null &&
-        ui.humanIds.contains(chairman) &&
-        (ui.mode == LocalMode.passAndPlay || chairman == ui.viewerId);
 
     return Card(
       color: AppColors.navy800,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('${company.name} · ${rupees(company.price)}',
-                style: const TextStyle(
-                    color: AppColors.gold, fontWeight: FontWeight.w800)),
-            if (chairman != null)
-              Text('Chairman: ${nameOf(game, chairman)}',
-                  style: const TextStyle(
-                      color: AppColors.textMuted, fontSize: 12)),
-            if (effects.isEmpty)
-              const Text('No cards played',
-                  style: TextStyle(color: AppColors.textMuted)),
-            for (final CardEffect e in effects)
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      '${nameOf(game, e.playerId)}: ${e.cardName}'
-                      '${e.cardId == cancelled ? ' (cancelled)' : ''}'
-                      '${worst != null && e.cardId == worst.cardId ? ' ★' : ''}',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        decoration: e.cardId == cancelled
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                  ),
-                  Text(rupees(e.amount, plus: true),
-                      style: TextStyle(
-                          color: e.amount.minor >= 0
-                              ? AppColors.bull
-                              : AppColors.bear,
-                          fontWeight: FontWeight.w700)),
-                ],
-              ),
-            if (humanChairman && worst != null && cancelled == null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => ref
-                      .read(gameControllerProvider.notifier)
-                      .cancelCard(chairman, company.id, worst.cardId),
-                  child: Text('Cancel ${worst.cardName}'),
-                ),
-              ),
-          ],
+      child: ListTile(
+        leading: const Icon(Icons.workspace_premium, color: AppColors.gold),
+        title: Text('${company.name} · Chairman ${nameOf(game, chairman)}',
+            style: const TextStyle(color: AppColors.textPrimary)),
+        subtitle: Text(
+          cancelled != null
+              ? 'A card was cancelled.'
+              : (worst == null
+                  ? 'Nothing to cancel.'
+                  : 'Worst card: ${worst.cardName} (${rupees(worst.amount, plus: true)})'),
+          style: const TextStyle(color: AppColors.textMuted),
         ),
+        trailing: cancelled == null && worst != null
+            ? TextButton(
+                onPressed: () => ref
+                    .read(gameControllerProvider.notifier)
+                    .cancelCard(chairman, company.id, worst.cardId),
+                child: const Text('Cancel it'),
+              )
+            : null,
       ),
     );
   }
 }
+
+// ---------------------------------------------------------------- step 2
+
+enum _Stage { cards, result }
+
+class _ResolvedView extends ConsumerStatefulWidget {
+  const _ResolvedView({super.key, required this.game});
+
+  final GameState game;
+
+  @override
+  ConsumerState<_ResolvedView> createState() => _ResolvedViewState();
+}
+
+class _ResolvedViewState extends ConsumerState<_ResolvedView> {
+  static const Duration _cardGap = Duration(milliseconds: 700);
+  static const Duration _resultHold = Duration(milliseconds: 2200);
+
+  late final List<CompanyRoundResult> _steps;
+  int _company = 0;
+  int _cards = 0;
+  _Stage _stage = _Stage.cards;
+  bool _done = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    final RoundSummary? summary = widget.game.lastSummary;
+    _steps = <CompanyRoundResult>[
+      if (summary != null)
+        for (final CompanyRoundResult r in summary.companies)
+          if (r.effects.isNotEmpty || r.priceBefore != r.priceAfter) r,
+    ];
+    if (_steps.isEmpty) {
+      _done = true;
+    } else {
+      _timer = Timer(const Duration(milliseconds: 600), _advance);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _advance() {
+    if (!mounted || _done) return;
+    final CompanyRoundResult r = _steps[_company];
+    Duration next = _cardGap;
+
+    setState(() {
+      if (_stage == _Stage.cards) {
+        if (_cards < r.effects.length) _cards++;
+        if (_cards >= r.effects.length) {
+          _stage = _Stage.result;
+          next = _resultHold;
+        }
+      } else if (_company + 1 < _steps.length) {
+        _company++;
+        _cards = 0;
+        _stage = _Stage.cards;
+      } else {
+        _done = true;
+      }
+    });
+
+    if (!_done) _timer = Timer(next, _advance);
+  }
+
+  void _skip() {
+    _timer?.cancel();
+    setState(() => _done = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_done) return _SummaryView(game: widget.game);
+
+    final GameState game = widget.game;
+    final CompanyRoundResult r = _steps[_company];
+    final Company? company = game.findCompany(r.companyId);
+
+    Money positive = Money.zero;
+    Money negative = Money.zero;
+    for (int i = 0; i < _cards && i < r.effects.length; i++) {
+      final CardEffect e = r.effects[i];
+      if (e.cancelled) continue;
+      if (e.amount.isNegative) {
+        negative = negative + e.amount;
+      } else {
+        positive = positive + e.amount;
+      }
+    }
+
+    final bool showResult = _stage == _Stage.result;
+    final bool up = r.priceAfter >= r.priceBefore;
+
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: <Widget>[
+                Text(
+                  'Company ${_company + 1} of ${_steps.length}',
+                  style: const TextStyle(color: AppColors.textMuted),
+                ),
+                Text(
+                  company?.name ?? r.companyId,
+                  style: TextStyle(
+                    color: companyColor(r.companyId),
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (int i = 0; i < r.effects.length; i++)
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 450),
+                        transitionBuilder:
+                            (Widget child, Animation<double> a) =>
+                                ScaleTransition(scale: a, child: child),
+                        child: EffectCardView(
+                          key: ValueKey<String>(
+                              '${r.companyId}-$i-${i < _cards}'),
+                          effect: r.effects[i],
+                          playerName: nameOf(game, r.effects[i].playerId),
+                          faceDown: i >= _cards,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    _Tally(
+                      icon: Icons.arrow_upward,
+                      color: AppColors.bull,
+                      text: rupees(positive, plus: true),
+                    ),
+                    const SizedBox(width: 16),
+                    _Tally(
+                      icon: Icons.arrow_downward,
+                      color: AppColors.bear,
+                      text: rupees(negative),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (!showResult)
+                  Text(
+                    'Price now ${rupees(r.priceBefore)}',
+                    style: const TextStyle(
+                        color: AppColors.textMuted, fontSize: 16),
+                  )
+                else
+                  _PriceReveal(result: r, up: up),
+              ],
+            ),
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: GoldButton(
+              label: 'Skip',
+              icon: Icons.fast_forward,
+              onPressed: _skip,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Tally extends StatelessWidget {
+  const _Tally({required this.icon, required this.color, required this.text});
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 4),
+          Text(text,
+              style: TextStyle(
+                  color: color, fontSize: 20, fontWeight: FontWeight.w900)),
+        ],
+      );
+}
+
+/// The price counting up or crashing down to its new value.
+class _PriceReveal extends StatelessWidget {
+  const _PriceReveal({required this.result, required this.up});
+
+  final CompanyRoundResult result;
+  final bool up;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = up ? AppColors.bull : AppColors.bear;
+    final Money change = result.priceAfter - result.priceBefore;
+    final List<String> notes = <String>[
+      if (result.fraudAdjustment.minor != 0)
+        'Fraud ${rupees(result.fraudAdjustment, plus: true)}',
+      if (result.circuitNote != null) result.circuitNote!,
+      if (result.hitMax) 'Hit the maximum price',
+      if (result.hitMin) 'Hit the minimum price',
+      if (result.bankrupt) 'BANKRUPT',
+    ];
+
+    return Column(
+      children: <Widget>[
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(
+            begin: result.priceBefore.minor.toDouble(),
+            end: result.priceAfter.minor.toDouble(),
+          ),
+          duration: const Duration(milliseconds: 1100),
+          curve: up ? Curves.easeOutBack : Curves.bounceOut,
+          builder: (BuildContext context, double value, Widget? child) => Text(
+            rupees(Money(value.round())),
+            style: TextStyle(
+              color: color,
+              fontSize: 44,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+        TrendBadge(text: rupees(change, plus: true), isPositive: up),
+        for (final String n in notes)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(n,
+                style: const TextStyle(color: AppColors.gold, fontSize: 13)),
+          ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- summary
 
 class _SummaryView extends ConsumerWidget {
   const _SummaryView({required this.game});
@@ -236,8 +523,9 @@ class _ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String name = game.findCompany(result.companyId)?.name ?? result.companyId;
-    final Money change = result.change;
+    final String name =
+        game.findCompany(result.companyId)?.name ?? result.companyId;
+    final Money change = result.priceAfter - result.priceBefore;
     final List<String> notes = <String>[
       'Up ${rupees(result.positiveTotal)} · Down ${rupees(result.negativeTotal)}',
       if (result.cancelledCardId != null) 'Chairman cancelled a card',

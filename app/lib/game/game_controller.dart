@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mm_engine/mm_engine.dart';
 
+import '../core/feedback/game_feedback.dart';
 import '../features/profile/profile_provider.dart';
+import '../features/settings/settings_provider.dart';
 import '../net/lan_lobby.dart';
 import 'companies_data.dart';
+import 'save_store.dart';
 
 /// How the game is being played. The two LAN modes are network games: the
 /// host phone runs the engine, other phones are clients.
@@ -63,6 +67,8 @@ class GameUiState {
     this.message,
     this.myId,
     this.disconnected = false,
+    this.thinkingBotId,
+    this.turnStartedAt,
   });
 
   final GameState? game;
@@ -87,6 +93,12 @@ class GameUiState {
   /// LAN client: the connection to the host was lost.
   final bool disconnected;
 
+  /// A computer player that is "thinking" before its move, if any.
+  final String? thinkingBotId;
+
+  /// When the current turn began (for the turn timer display).
+  final DateTime? turnStartedAt;
+
   bool get isNetwork => mode == LocalMode.lanHost || mode == LocalMode.lanClient;
 
   /// Only the host (or a local game) may calculate prices and start rounds.
@@ -102,6 +114,10 @@ class GameUiState {
     String? message,
     bool clearMessage = false,
     bool? disconnected,
+    bool clearThinking = false,
+    String? thinkingBotId,
+    DateTime? turnStartedAt,
+    bool clearTurnStart = false,
   }) =>
       GameUiState(
         game: game ?? this.game,
@@ -112,6 +128,10 @@ class GameUiState {
         message: clearMessage ? null : (message ?? this.message),
         myId: myId,
         disconnected: disconnected ?? this.disconnected,
+        thinkingBotId:
+            clearThinking ? null : (thinkingBotId ?? this.thinkingBotId),
+        turnStartedAt:
+            clearTurnStart ? null : (turnStartedAt ?? this.turnStartedAt),
       );
 
   /// The player whose private information may be shown right now: the human
@@ -132,17 +152,35 @@ class GameUiState {
 class GameController extends Notifier<GameUiState> {
   int _seq = 0;
 
+  /// Added to command ids after a game is resumed from a save, so new ids
+  /// can never equal ids that the saved game already used.
+  String _idSalt = '';
+
   /// Computer player id -> personality, and the chosen difficulty.
   final Map<String, BotPersonality> _personalities = <String, BotPersonality>{};
   BotDifficulty _difficulty = BotDifficulty.medium;
   Random _random = Random();
 
+  Timer? _botTimer;
+  Timer? _turnTimer;
+  String? _turnKey;
+
   @override
-  GameUiState build() => const GameUiState();
+  GameUiState build() {
+    ref.onDispose(_cancelTimers);
+    return const GameUiState();
+  }
+
+  void _cancelTimers() {
+    _botTimer?.cancel();
+    _turnTimer?.cancel();
+    _botTimer = null;
+    _turnTimer = null;
+  }
 
   /// Command ids must be unique across every phone in a LAN game, so each
   /// seat uses its own prefix.
-  String _newId() => '${state.myId ?? 'ui'}-${_seq++}';
+  String _newId() => '${state.myId ?? 'ui'}$_idSalt-${_seq++}';
 
   // ------------------------------------------------------------------ start
 
@@ -215,14 +253,15 @@ class GameController extends Notifier<GameUiState> {
     LocalMode mode,
     String? myId,
   ) {
-    if (setup.companyCount < minCompanies) {
-      return 'A game needs at least $minCompanies companies.';
-    }
-
+    _cancelTimers();
+    _turnKey = null;
+    _idSalt = '';
     _difficulty = setup.difficulty;
     _random = Random();
 
-    final List<Company> companies = buildCompanies(setup.companyCount);
+    final AppSettings settings = ref.read(settingsProvider);
+    final List<Company> companies =
+        buildCompanies(setup.companyCount, preset: settings.marketPreset);
     final int perSet = buildStandardDeck(companies).length;
     final int needed = players.length * setup.cardsPerPlayer;
     int sets = (needed + perSet - 1) ~/ perSet;
@@ -235,6 +274,7 @@ class GameController extends Notifier<GameUiState> {
           tradesPerRound: setup.tradesPerRound,
           cardsPerPlayer: setup.cardsPerPlayer,
           maxRounds: setup.maxRounds,
+          turnSeconds: settings.turnSeconds,
         ),
         companies: companies,
         players: players,
@@ -263,6 +303,8 @@ class GameController extends Notifier<GameUiState> {
   /// connection (a player who leaves is replaced by a computer player).
   void abandonGame() {
     final bool network = state.isNetwork;
+    _cancelTimers();
+    _turnKey = null;
     state = const GameUiState();
     if (network) {
       ref.read(lanLobbyProvider.notifier).leave();
@@ -274,12 +316,25 @@ class GameController extends Notifier<GameUiState> {
   bool get _hostsBots =>
       state.mode == LocalMode.singlePlayer || state.mode == LocalMode.lanHost;
 
+  bool get _instantBots =>
+      ref.read(settingsProvider).botSpeed == BotSpeed.instant;
+
+  /// Identifies one turn, so the timer restarts only when the turn changes.
+  String _turnKeyOf(GameState g) =>
+      '${g.phase.name}|${g.round}|${g.opportunity}|${g.turnIndex}|${g.currentPlayerId}';
+
   /// Stores the new game state, lets computer players act, and decides
   /// whether the device must be handed to somebody. In a LAN game the new
-  /// state is also sent to every player.
+  /// state is also sent to every player. With paced bots (the default) a
+  /// computer player does not move here: [_afterAccept] schedules its move
+  /// after a short "thinking" pause.
   void _accept(GameState next) {
     final GameState? before = state.game;
-    final GameState game = _hostsBots ? _botVotes(_runBots(next)) : next;
+    GameState game = next;
+    if (_hostsBots) {
+      if (_instantBots) game = _runBots(game);
+      game = _botVotes(game);
+    }
 
     String? handover = state.handoverFor;
     bool cardsVisible = state.cardsVisible;
@@ -296,17 +351,223 @@ class GameController extends Notifier<GameUiState> {
       }
     }
 
+    final String key = _turnKeyOf(game);
+    final bool newTurn = key != _turnKey;
+    _turnKey = key;
+
     state = state.copyWith(
       game: game,
       handoverFor: handover,
       clearHandover: handover == null,
       cardsVisible: cardsVisible,
       clearMessage: true,
+      clearThinking: true,
+      turnStartedAt: newTurn ? DateTime.now() : null,
+      clearTurnStart: game.phase != GamePhase.trading,
     );
 
     if (state.mode == LocalMode.lanHost) {
       ref.read(lanLobbyProvider.notifier).broadcastGame(game);
     }
+    final bool justFinished =
+        game.phase == GamePhase.finished && before?.phase != GamePhase.finished;
+    _save(game, justFinished: justFinished);
+    _cue(game, newTurn: newTurn, justFinished: justFinished);
+    _afterAccept(newTurn: newTurn);
+  }
+
+  /// Buzz or click when it becomes this phone's turn, or the game ends.
+  void _cue(GameState game, {required bool newTurn, required bool justFinished}) {
+    if (state.mode == LocalMode.passAndPlay) {
+      if (justFinished) ref.read(feedbackProvider).play(Cue.success);
+      return;
+    }
+    if (justFinished) {
+      ref.read(feedbackProvider).play(Cue.success);
+    } else if (newTurn &&
+        game.phase == GamePhase.trading &&
+        game.currentPlayerId != null &&
+        game.currentPlayerId == state.viewerId) {
+      ref.read(feedbackProvider).play(Cue.turn);
+    }
+  }
+
+  // ------------------------------------------------------------ save / load
+
+  bool get _canSave =>
+      state.mode == LocalMode.singlePlayer ||
+      state.mode == LocalMode.passAndPlay;
+
+  /// Autosaves Single Player and Pass & Play games on this device. A
+  /// finished game is removed from the save slot and added to the history.
+  /// (LAN games are not saved: players cannot rejoin.)
+  void _save(GameState game, {required bool justFinished}) {
+    final SaveNotifier saves = ref.read(saveProvider.notifier);
+    if (game.phase == GamePhase.finished) {
+      if (_canSave) saves.clearGame();
+      if (justFinished && game.finalResults != null && state.mode != LocalMode.lanClient) {
+        _recordHistory(game, saves);
+      }
+      return;
+    }
+    if (!_canSave) return;
+    saves.saveGame(<String, dynamic>{
+      'v': 1,
+      'savedAt': DateTime.now().toIso8601String(),
+      'mode': state.mode.name,
+      'humans': state.humanIds.toList(),
+      'difficulty': _difficulty.name,
+      'bots': <String, String>{
+        for (final MapEntry<String, BotPersonality> e in _personalities.entries)
+          e.key: e.value.name,
+      },
+      'game': Codec.saveToJson(game),
+    });
+  }
+
+  void _recordHistory(GameState game, SaveNotifier saves) {
+    final FinalResults results = game.finalResults!;
+    saves.addHistory(HistoryEntry(
+      playedAt: DateTime.now(),
+      mode: state.mode.name,
+      rounds: results.round,
+      winners: <String>[
+        for (final FinalStanding s in results.standings)
+          if (results.winnerIds.contains(s.playerId)) s.name,
+      ],
+      standings: <({String name, int netWorthMinor})>[
+        for (final FinalStanding s in results.standings)
+          (name: s.name, netWorthMinor: s.netWorth.minor),
+      ],
+    ));
+  }
+
+  /// Loads the autosaved game. Returns an error message, or null on success.
+  String? resumeGame() {
+    final Map<String, dynamic>? json =
+        ref.read(saveProvider.notifier).loadGameJson();
+    if (json == null) return 'There is no saved game.';
+    try {
+      final GameState game = Codec.saveFromJson(json['game']);
+      final LocalMode mode = LocalMode.values.firstWhere(
+          (LocalMode m) => m.name == json['mode'],
+          orElse: () => throw const FormatException('mode'));
+      if (mode != LocalMode.singlePlayer && mode != LocalMode.passAndPlay) {
+        throw const FormatException('mode');
+      }
+      final Set<String> humans = <String>{
+        for (final Object? id in json['humans'] as List<dynamic>) id as String,
+      };
+      final Map<String, BotPersonality> bots = <String, BotPersonality>{
+        for (final MapEntry<String, dynamic> e
+            in (json['bots'] as Map<String, dynamic>).entries)
+          e.key: botPersonalities.firstWhere(
+              (BotPersonality p) => p.name == e.value,
+              orElse: () => botPersonalities.first),
+      };
+      final BotDifficulty difficulty = BotDifficulty.values.firstWhere(
+          (BotDifficulty d) => d.name == json['difficulty'],
+          orElse: () => BotDifficulty.medium);
+
+      _cancelTimers();
+      _turnKey = null;
+      _idSalt = '-r${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+      _difficulty = difficulty;
+      _random = Random();
+      _personalities
+        ..clear()
+        ..addAll(bots);
+
+      final bool pass = mode == LocalMode.passAndPlay;
+      state = GameUiState(
+        game: game,
+        mode: mode,
+        humanIds: humans,
+        handoverFor:
+            pass && game.phase == GamePhase.trading ? game.currentPlayerId : null,
+        cardsVisible: !pass,
+      );
+      _accept(game);
+      return null;
+    } catch (_) {
+      return 'The saved game could not be loaded.';
+    }
+  }
+
+  /// Schedules the next computer move, or starts the turn timer for a person.
+  void _afterAccept({required bool newTurn}) {
+    final GameState? g = state.game;
+    final String? id = g?.currentPlayerId;
+    if (g == null || g.phase != GamePhase.trading || id == null) {
+      _cancelTimers();
+      return;
+    }
+
+    final bool botTurn = _hostsBots && !state.humanIds.contains(id);
+    if (botTurn) {
+      _turnTimer?.cancel();
+      if (_instantBots) return;
+      if (_botTimer?.isActive ?? false) return;
+      state = state.copyWith(thinkingBotId: id);
+      final Duration delay =
+          ref.read(settingsProvider).botSpeed.thinkingTime(_random);
+      _botTimer = Timer(delay, () => _botStep(id));
+      return;
+    }
+
+    _botTimer?.cancel();
+    if (newTurn) _turnTimer?.cancel();
+    if (newTurn && state.handoverFor == null) _startTurnTimer();
+  }
+
+  /// One paced computer move.
+  void _botStep(String id) {
+    final GameState? g = state.game;
+    if (g == null ||
+        g.phase != GamePhase.trading ||
+        g.currentPlayerId != id ||
+        state.humanIds.contains(id)) {
+      return;
+    }
+    final List<Command> wishes = Bot.choose(
+      view: viewFor(g, id),
+      personality: _personalities[id] ?? botPersonalities.first,
+      difficulty: _difficulty,
+      random: _random,
+      newCommandId: _newId,
+    );
+    for (final Command wish in wishes) {
+      final ApplyResult result = GameEngine.apply(g, wish);
+      if (result is Applied) {
+        _accept(result.state);
+        return;
+      }
+    }
+  }
+
+  void _startTurnTimer() {
+    _turnTimer?.cancel();
+    final int seconds = state.game?.config.turnSeconds ?? 0;
+    // Only the host (or a local game) enforces the limit; a player's phone
+    // just shows the countdown.
+    if (seconds <= 0 || state.mode == LocalMode.lanClient) return;
+    final String? key = _turnKey;
+    _turnTimer =
+        Timer(Duration(seconds: seconds), () => _onTurnTimeout(key));
+  }
+
+  /// Time ran out: the player passes.
+  void _onTurnTimeout(String? key) {
+    final GameState? g = state.game;
+    final String? id = g?.currentPlayerId;
+    if (g == null ||
+        id == null ||
+        g.phase != GamePhase.trading ||
+        key != _turnKey ||
+        state.handoverFor != null) {
+      return;
+    }
+    _send(PassTurn(commandId: _newId(), playerId: id));
   }
 
   /// Computer players agree to end the game once every person has voted yes.
@@ -401,17 +662,44 @@ class GameController extends Notifier<GameUiState> {
     _accept(game);
   }
 
+  /// Host: a player who lost connection is back. They take the seat from the
+  /// computer player and the game carries on with them.
+  void handleRemoteReconnect(String seatId) {
+    final GameState? game = state.game;
+    if (state.mode != LocalMode.lanHost || game == null) return;
+    if (state.humanIds.contains(seatId)) return;
+
+    _botTimer?.cancel();
+    state = state.copyWith(
+      humanIds: <String>{...state.humanIds, seatId},
+      clearThinking: true,
+    );
+    _afterAccept(newTurn: true);
+  }
+
   // ---------------------------------------------------------- LAN: player
 
   /// Player phone: the host sent a new view of the game.
   void applyRemoteView(PlayerView view) {
     final bool keep = state.mode == LocalMode.lanClient;
+    final GameState game = Codec.stateForViewer(view);
+    final String key = _turnKeyOf(game);
+    final bool sameTurn = keep && key == _turnKey;
+    _turnKey = key;
+    if (!sameTurn &&
+        game.phase == GamePhase.trading &&
+        game.currentPlayerId == view.playerId) {
+      ref.read(feedbackProvider).play(Cue.turn);
+    }
     state = GameUiState(
-      game: Codec.stateForViewer(view),
+      game: game,
       mode: LocalMode.lanClient,
       humanIds: <String>{view.playerId},
       cardsVisible: keep ? state.cardsVisible : true,
       myId: view.playerId,
+      turnStartedAt: game.phase != GamePhase.trading
+          ? null
+          : (sameTurn ? state.turnStartedAt : DateTime.now()),
     );
   }
 
@@ -434,15 +722,18 @@ class GameController extends Notifier<GameUiState> {
     if (state.mode == LocalMode.lanClient) {
       if (state.disconnected) return 'Connection to the host was lost.';
       ref.read(lanLobbyProvider.notifier).sendCommand(command);
+      ref.read(feedbackProvider).play(Cue.tap);
       return null;
     }
 
     final ApplyResult result = GameEngine.apply(game, command);
     if (result is Applied) {
+      ref.read(feedbackProvider).play(Cue.tap);
       _accept(result.state);
       return null;
     }
     final String message = (result as Rejected).message;
+    ref.read(feedbackProvider).play(Cue.warning);
     state = state.copyWith(message: message);
     return message;
   }
@@ -598,7 +889,12 @@ class GameController extends Notifier<GameUiState> {
 
   /// Pass & Play: the next player confirms they are holding the device.
   void confirmHandover() {
-    state = state.copyWith(clearHandover: true, cardsVisible: false);
+    state = state.copyWith(
+      clearHandover: true,
+      cardsVisible: false,
+      turnStartedAt: DateTime.now(),
+    );
+    _startTurnTimer();
   }
 
   void toggleCards() {

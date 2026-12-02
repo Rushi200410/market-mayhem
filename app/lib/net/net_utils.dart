@@ -37,3 +37,36 @@ Future<List<String>> localIpv4Addresses() async {
   }
   return (host: host, port: port);
 }
+
+/// Letters and digits for online room codes. Look-alikes (0/O, 1/I) are left
+/// out so codes are easy to read out loud.
+const String roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/// How long an online room code is.
+const int onlineCodeLength = 6;
+
+/// Builds the relay WebSocket address for a room, or null if [base] is not
+/// usable. [base] may be "my-relay.workers.dev", "https://...", or "wss://...".
+/// A plain http/ws address is allowed only so a relay can be tried locally.
+Uri? relayRoomUri(String base, String code, {required bool host}) {
+  String text = base.trim();
+  if (text.isEmpty || text.contains(' ')) return null;
+  if (!text.contains('://')) text = 'wss://$text';
+  final Uri? parsed = Uri.tryParse(text);
+  if (parsed == null || parsed.host.isEmpty) return null;
+  final String scheme = switch (parsed.scheme) {
+    'https' || 'wss' => 'wss',
+    'http' || 'ws' => 'ws',
+    _ => '',
+  };
+  if (scheme.isEmpty) return null;
+  final String cleanCode = code.trim().toUpperCase();
+  if (!RegExp(r'^[A-Z0-9]{4,12}$').hasMatch(cleanCode)) return null;
+  return Uri(
+    scheme: scheme,
+    host: parsed.host,
+    port: parsed.hasPort ? parsed.port : null,
+    path: '/room/$cleanCode',
+    queryParameters: <String, String>{'role': host ? 'host' : 'player'},
+  );
+}

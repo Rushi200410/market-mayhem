@@ -78,9 +78,10 @@ All IMPLEMENTED in the engine (Phase 5a):
 ## Computer players (Phase 6) — IMPLEMENTED
 - A bot sees only a `PlayerView` (its own cards plus public information), never other hands.
 - It reads its own passive cards as a forecast per company (these cards are certain to be revealed at round end; other players' cards are unknown to it).
-- It buys companies its cards say will rise (by at least its personality's buy threshold), sells unpledged shares its cards say will fall, and plays Currency +10%, Currency -10%, Dividend and Fraud when they look useful. It does not yet use Rights Issue, Loan on Stock or the circuit filters.
+- It buys companies its cards say will rise (by at least its personality's buy threshold), sells unpledged shares its cards say will fall, and plays Currency +10%, Currency -10%, Dividend and Fraud when they look useful. It does not use Loan on Stock or the Buyer Circuit Filter.
 - Difficulty: Easy (acts on whims 35% more, never plays action cards, spends more), Medium (personality as written), Hard (no whims, keeps 5% more cash in reserve).
 - Seven personalities (Bull Baron, Bear Bella, Steady Sam, Quick Quinn, Lucky Lena, Risky Raj, Calm Chitra) differ in how much cash they commit, how big a signal they need, how often they act on a whim, and how much cash they keep back.
+- Rights Issue: the bot picks the company where the 20% discount gains most (up to what it already owns, keeping 20% of its cash). Seller Circuit Filter: played on a company it holds when its own cards predict a fall larger than the filter allows.
 - A bot proposes a list of commands, best first, ending with Pass; the first one the engine accepts is used.
 - Computer Chairmen cancel the greatest negative effect on their company automatically.
 
@@ -89,8 +90,28 @@ All IMPLEMENTED in the engine (Phase 5a):
 - One phone is the host and runs the engine. Other phones are clients: they send commands and show the game views the host sends back. The host is the only authority; a client cannot act for another seat (the host checks the seat on every command).
 - A client is sent only its own `PlayerView`: public state, its own hand, and during the round-end reveal the other players' passive cards (the same information a human at the table would see). Other players' hands, the deck and the shuffle seed are never sent.
 - Room code: 4 random digits, shown on the host's screen. A wrong code, a different game version, a full room (8 seats) or a started game is refused.
+- Reconnect: when a player joins, the host gives them a secret token. If their connection drops mid-game, a computer player takes the seat; the player can tap Reconnect and, if the token matches, the seat is handed back at once. Anyone else is refused ("game already started"). Closing the app forgets the token.
 - Seats: the host is p1. Computer players can fill any seat (host lobby: "Add computer player"). A player who joins during the lobby and disconnects loses their seat; a player who disconnects during the game is replaced by a computer player (no reconnect yet).
 - Only the host calculates prices and starts the next round. Chairmen on other phones should choose a card to cancel before the host presses Calculate; a human Chairman who has not chosen loses that chance (same rule as Pass & Play).
 - Computer players agree to an end-game vote once every person has voted yes (this also applies to Single Player).
 - Discovery uses UDP broadcast on port 45454 (no internet, no extra package). Some Wi-Fi networks and iPhones block broadcast; typing the host's address always works. The game uses a WebSocket on port 45455 (or a free port if that is busy).
 - Not encrypted and not for the internet: LAN play assumes a network you trust. The room code stops accidental joins, not attackers.
+
+## Table feel (Phase 7.5) — IMPLEMENTED
+- Board layout: other players' seats (name, avatar, cash, share chips, Chairman crown, face-down card count where known) are shown around the table; yours is at the bottom. Cash and shares are public; action/passive cards stay hidden until round end.
+- Activity feed: the newest move is shown in a banner, older moves of the current round below it. It is built only from the public trade history.
+- Computer players pause before each move (Settings: Instant / Fast 0.6–1.0 s / Normal 1.2–2.0 s / Slow 2.0–3.0 s) and the board shows "X is thinking…". Instant is used by the tests.
+- Turn timer (Settings: Off / 20 / 30 / 45 s): the host (or the local game) passes the turn when time runs out. The value is stored in `GameConfig.turnSeconds` so every phone in a LAN game shows the same ring. The engine itself has no clock and does not enforce it. In Pass & Play the timer starts only after the next player confirms the handover. It is not paused by the pause menu.
+- Round end is now two steps: (1) everything face down, Chairmen may cancel their company's worst card; (2) after "Reveal results", companies with cards are revealed one by one (a card every ~0.7 s, running up/down tally, price animation, ~2 s hold), with a Skip button. The calculation itself is unchanged and still happens in one step in the engine.
+- Settings (saved on the phone since Phase 9): market preset India (default) or Global/US, turn timer, bot speed (later also sounds, vibration, relay address). Company names are real brands used for fun; prices, cards and events are invented.
+
+
+## Online rooms (Phase 8)
+- The host phone is the only place the game runs; the relay forwards messages and holds no game state.
+- Room code: 6 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, case-insensitive. Max 8 seats, protocol version 1 (same as LAN).
+- A disconnected player is replaced by a computer player; there is no rejoin.
+
+
+## Saving (Phase 9)
+- One autosave slot for Single Player and Pass & Play. The engine's `Codec.saveToJson` includes hands, deck and seed; views sent to other phones still never do.
+- History keeps the newest 30 finished games (including hosted LAN/online games).

@@ -32,17 +32,27 @@ void main() {
     expect(find.text('Online Room'), findsOneWidget);
   });
 
-  testWidgets('tapping a mode shows the coming-soon message',
-      (WidgetTester tester) async {
+  testWidgets('Online Room offers host and join', (WidgetTester tester) async {
     await _openMenu(tester);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Online Room'));
     await tester.tap(find.text('Online Room'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.textContaining('coming in a later phase'), findsOneWidget);
+    expect(find.text('Host a game'), findsOneWidget);
+    expect(find.text('Join a game'), findsOneWidget);
+  });
+
+  testWidgets('How to play opens the rules', (WidgetTester tester) async {
+    await _openMenu(tester);
+    await tester.ensureVisible(find.text('How to play'));
+    await tester.tap(find.text('How to play'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The goal'), findsOneWidget);
+    expect(find.text('Chairman'), findsOneWidget);
   });
 
   testWidgets('saving the profile updates the welcome message',
