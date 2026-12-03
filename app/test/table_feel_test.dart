@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:market_mayhem/features/tour/tour_provider.dart';
 import 'package:market_mayhem/core/theme/app_theme.dart';
 import 'package:market_mayhem/features/game/game_helpers.dart';
 import 'package:market_mayhem/features/game/game_screen.dart';
@@ -14,6 +15,7 @@ import 'package:mm_engine/mm_engine.dart';
 
 ProviderContainer _container({BotSpeed speed = BotSpeed.instant, int timer = 0}) {
   final ProviderContainer c = ProviderContainer();
+  c.read(tourSeenProvider.notifier).markSeen();
   c.read(settingsProvider.notifier)
     ..setBotSpeed(speed)
     ..setTurnSeconds(timer);

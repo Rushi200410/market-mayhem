@@ -11,6 +11,8 @@ import 'final_view.dart';
 import 'game_header.dart';
 import 'handover_view.dart';
 import '../../net/lan_lobby.dart';
+import '../tour/tour_overlay.dart';
+import '../tour/tour_provider.dart';
 import 'market_board.dart';
 import 'round_end_view.dart';
 
@@ -97,6 +99,11 @@ class GameScreen extends ConsumerWidget {
       }
     }
 
+    final bool showTour = !ref.watch(tourSeenProvider) &&
+        !ui.disconnected &&
+        ui.handoverFor == null &&
+        game.phase == GamePhase.trading;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -104,14 +111,19 @@ class GameScreen extends ConsumerWidget {
       },
       child: MarketScaffold(
         maxWidth: 900,
-        child: Column(
+        child: Stack(
           children: <Widget>[
-            GameHeader(
-              game: game,
-              onQuit: () => _confirmQuit(context, ref),
-              onPause: () => _showPause(context, ref),
+            Column(
+              children: <Widget>[
+                GameHeader(
+                  game: game,
+                  onQuit: () => _confirmQuit(context, ref),
+                  onPause: () => _showPause(context, ref),
+                ),
+                Expanded(child: body),
+              ],
             ),
-            Expanded(child: body),
+            if (showTour) const Positioned.fill(child: TourOverlay()),
           ],
         ),
       ),

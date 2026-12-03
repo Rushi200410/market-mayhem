@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/market_scaffold.dart';
 import '../../core/widgets/screen_header.dart';
+import '../tour/tour_provider.dart';
+import 'how_to_play_visuals.dart';
 
 class _Section {
   const _Section(this.title, this.lines);
@@ -72,11 +75,11 @@ const List<_Section> _sections = <_Section>[
   ]),
 ];
 
-class HowToPlayScreen extends StatelessWidget {
+class HowToPlayScreen extends ConsumerWidget {
   const HowToPlayScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MarketScaffold(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -85,6 +88,86 @@ class HowToPlayScreen extends StatelessWidget {
           children: <Widget>[
             const ScreenHeader(title: 'How to play'),
             const SizedBox(height: 8),
+            const Text(
+              'Quick start in pictures',
+              style: TextStyle(
+                  color: AppColors.gold,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'The pictures are drawn copies of the real screens. The gold '
+              'numbers match the notes under each one.',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            ),
+            LessonCard(
+              number: 1,
+              title: 'Read a company card',
+              picture: const MockTile(),
+              points: const <String>[
+                '1  The company name. A crown means someone is its Chairman.',
+                '2  Today\'s share price and how it moved last round '
+                    '(green up, red down).',
+                '3  How many shares you own, and how many the bank has left.',
+                'Tap anywhere on the card (not a button) to see its details.',
+              ],
+            ),
+            LessonCard(
+              number: 2,
+              title: 'Buy shares',
+              picture: const MockTile(highlight: 'buy'),
+              points: const <String>[
+                'Tap Buy, choose how many shares, then confirm.',
+                'The price is taken from your cash. Buy low, hope it rises.',
+              ],
+              dont: 'Buy is greyed out when it is not your turn, you lack '
+                  'cash, or the bank has no shares left.',
+            ),
+            LessonCard(
+              number: 3,
+              title: 'Sell shares',
+              picture: const MockTile(highlight: 'sell'),
+              points: const <String>[
+                'Tap Sell, choose how many, then confirm. You receive cash at '
+                    'the current price.',
+                'Sell stays greyed out until you own that company.',
+              ],
+              dont: 'Shares pledged for a loan cannot be sold.',
+            ),
+            const LessonCard(
+              number: 4,
+              title: 'The bottom bar',
+              picture: MockActionBar(),
+              points: <String>[
+                '1  Pass: ends your turn. You get ONE action per turn.',
+                '2  My cards: your hidden price and action cards.',
+                '3  Players: everyone\'s worth, and the vote to end early.',
+                '4  Loans: repay a loan (greyed out if you have none).',
+              ],
+              dont: 'Pass cannot be undone. Do not tap it if you still want '
+                  'to buy or sell this turn.',
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('replayTour'),
+              icon: const Icon(Icons.play_circle_outline),
+              label: const Text('Replay the on-screen tour'),
+              onPressed: () {
+                ref.read(tourSeenProvider.notifier).replay();
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('The tour will show at the start of your '
+                        'next game.')));
+              },
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'The full rules',
+              style: TextStyle(
+                  color: AppColors.gold,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900),
+            ),
             for (final _Section s in _sections) ...<Widget>[
               const SizedBox(height: 12),
               Text(

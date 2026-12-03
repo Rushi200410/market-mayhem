@@ -8,6 +8,7 @@ import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/sparkline.dart';
 import '../../core/widgets/trend_badge.dart';
 import '../../game/game_controller.dart';
+import '../tour/tour_provider.dart';
 import 'activity_feed.dart';
 import 'cards_sheet.dart';
 import 'game_helpers.dart';
@@ -128,7 +129,10 @@ class MarketBoard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              seat(me, isMe: true),
+              KeyedSubtree(
+                key: ref.read(tourKeysProvider).mySeat,
+                child: seat(me, isMe: true),
+              ),
               _MyInfo(game: game, me: me),
             ],
           ),
@@ -241,6 +245,7 @@ class _Table extends StatelessWidget {
                 mainAxisSpacing: 8,
               ),
               itemBuilder: (BuildContext context, int i) => _CompanyTile(
+                isFirst: i == 0,
                 game: game,
                 company: game.companies[i],
                 me: me,
@@ -281,12 +286,14 @@ class _Pill extends StatelessWidget {
 
 class _CompanyTile extends ConsumerWidget {
   const _CompanyTile({
+    this.isFirst = false,
     required this.game,
     required this.company,
     required this.me,
     required this.enabled,
   });
 
+  final bool isFirst;
   final GameState game;
   final Company company;
   final Player me;
@@ -300,23 +307,51 @@ class _CompanyTile extends ConsumerWidget {
     final String? chairman = chairmanOf(game, company.id);
     final bool canTrade = enabled && !company.bankrupt;
     final Color accent = companyColor(company.id);
+    final TourKeys tk = ref.read(tourKeysProvider);
 
     return InkWell(
+      key: isFirst ? tk.tile : null,
       borderRadius: BorderRadius.circular(14),
       onTap: () => _showDetail(context),
+      // Flutter cannot draw rounded corners with a border whose sides differ,
+      // so the coloured edge is a separate bar inside a clipped, evenly
+      // bordered box.
       child: Container(
-        padding: const EdgeInsets.all(8),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: AppColors.navy800,
           borderRadius: BorderRadius.circular(14),
-          border: Border(
-            left: BorderSide(color: accent, width: 5),
-            top: const BorderSide(color: AppColors.navy700),
-            right: const BorderSide(color: AppColors.navy700),
-            bottom: const BorderSide(color: AppColors.navy700),
-          ),
+          border: Border.all(color: AppColors.navy700),
         ),
-        child: Column(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(width: 5, color: accent),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: _body(context, change, owned, available, chairman, canTrade,
+                  accent, isFirst ? tk.buy : null, isFirst ? tk.sell : null),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    Money change,
+    int owned,
+    int available,
+    String? chairman,
+    bool canTrade,
+    Color accent,
+    GlobalKey? buyKey,
+    GlobalKey? sellKey,
+  ) {
+    return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Row(
@@ -386,6 +421,7 @@ class _CompanyTile extends ConsumerWidget {
                   child: SizedBox(
                     height: 32,
                     child: OutlinedButton(
+                      key: buyKey,
                       style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero),
                       onPressed: canTrade && available > 0
@@ -400,6 +436,7 @@ class _CompanyTile extends ConsumerWidget {
                   child: SizedBox(
                     height: 32,
                     child: OutlinedButton(
+                      key: sellKey,
                       style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero),
                       onPressed: canTrade && owned > 0
@@ -412,8 +449,6 @@ class _CompanyTile extends ConsumerWidget {
               ],
             ),
           ],
-        ),
-      ),
     );
   }
 
@@ -470,6 +505,7 @@ class _ActionBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final GameController ctl = ref.read(gameControllerProvider.notifier);
+    final TourKeys tk = ref.read(tourKeysProvider);
     return SafeArea(
       top: false,
       child: Container(
@@ -478,19 +514,24 @@ class _ActionBar extends ConsumerWidget {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: GoldButton(
+              child: KeyedSubtree(
+                key: tk.pass,
+                child: GoldButton(
                 label: 'Pass',
                 icon: Icons.skip_next,
                 onPressed: myTurn ? ctl.pass : null,
               ),
+              ),
             ),
             const SizedBox(width: 8),
             IconButton(
+              key: tk.cards,
               tooltip: 'My cards',
               icon: const Icon(Icons.style, color: AppColors.gold),
               onPressed: () => showCardsSheet(context),
             ),
             IconButton(
+              key: tk.players,
               tooltip: 'Players',
               icon: const Icon(Icons.leaderboard, color: AppColors.gold),
               onPressed: () => showPlayersSheet(context),

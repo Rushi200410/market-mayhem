@@ -260,6 +260,9 @@ class GameController extends Notifier<GameUiState> {
     _random = Random();
 
     final AppSettings settings = ref.read(settingsProvider);
+    if (setup.companyCount < minCompanies) {
+      return 'A game needs at least $minCompanies companies.';
+    }
     final List<Company> companies =
         buildCompanies(setup.companyCount, preset: settings.marketPreset);
     final int perSet = buildStandardDeck(companies).length;

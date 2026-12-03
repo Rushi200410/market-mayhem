@@ -55,6 +55,25 @@ void main() {
     expect(find.text('Chairman'), findsOneWidget);
   });
 
+  testWidgets('How to play shows the picture lessons and can replay the tour',
+      (WidgetTester tester) async {
+    await _openMenu(tester);
+    await tester.ensureVisible(find.text('How to play'));
+    await tester.tap(find.text('How to play'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Read a company card'), findsOneWidget);
+    expect(find.text('Buy shares'), findsOneWidget);
+    expect(find.text('Sell shares'), findsOneWidget);
+    expect(find.text('The bottom bar'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('replayTour')));
+    await tester.tap(find.byKey(const Key('replayTour')));
+    await tester.pump();
+    expect(find.textContaining('tour will show'), findsOneWidget);
+  });
+
   testWidgets('saving the profile updates the welcome message',
       (WidgetTester tester) async {
     await _openMenu(tester);

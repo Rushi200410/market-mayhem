@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:market_mayhem/features/tour/tour_provider.dart';
 import 'package:market_mayhem/core/theme/app_theme.dart';
 import 'package:market_mayhem/features/game/game_screen.dart';
 import 'package:market_mayhem/features/settings/settings_provider.dart';
@@ -18,6 +19,7 @@ Future<ProviderContainer> _pump(
   final ProviderContainer container = ProviderContainer();
   addTearDown(container.dispose);
   container.read(settingsProvider.notifier).setBotSpeed(BotSpeed.instant);
+  container.read(tourSeenProvider.notifier).markSeen();
   expect(container.read(gameControllerProvider.notifier).startGame(setup), isNull);
 
   await tester.pumpWidget(

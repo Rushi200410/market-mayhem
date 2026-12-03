@@ -304,3 +304,9 @@ I could not deploy this for you (it needs your account), and I have not run it o
 2. On your Pixel: start Single Player. You should feel a buzz when your turn begins and a tick when you buy. Try a buy you cannot afford: long buzz.
 3. Settings → Vibration Off, Click sounds Off: silence.
 4. Phone Settings → Display → Font size → Largest, open the game: text is bigger but the table should not break. If something overflows, send me the screen or the error text.
+
+## Phase 12 (iPhone feedback)
+- Fixed blank company tiles: a rounded box with a one-sided coloured border throws while painting in Flutter, so the content never drew. Tiles now use a uniform border plus a separate coloured bar.
+- First-time tour (features/tour): dimmed overlay with a cut-out around Buy, Sell, Pass, My cards, Players, with "do not" warnings. Saved flag mm.tourSeen.v1; replay from How to play.
+- How to play: picture lessons using drawn mock screens with numbered callouts. Real screenshots can be added later as assets.
+- New tests: tour_test.dart (flag, skip, full walk-through, tile paint regression), one more in navigation_test.dart.

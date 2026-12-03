@@ -249,7 +249,7 @@ If a friend's install fails with "App not installed", uninstall any older copy f
 
 ## 8. How to play (quick start)
 
-1. Open the app. The **How to play** button on the main menu has these rules in the app, for friends who have never seen the game. Set your name in Player Profile, optionally open Settings (market India or Global, turn timer, bot speed, sounds).
+1. Open the app. The first time you start a game, a short **on-screen tour** dims the board and points at Buy, Sell, Pass and the other buttons, with notes on what NOT to tap. You can skip it, and replay it from **How to play**. The **How to play** button on the main menu has picture lessons (drawn copies of the screens with numbered notes) and these rules, for friends who have never seen the game. Set your name in Player Profile, optionally open Settings (market India or Global, turn timer, bot speed, sounds).
 2. Play, Single Player, pick opponents and options, Start game.
 3. Each round has a few trading opportunities per player. On your turn: buy or sell shares from the company cards, play an action card from My cards, repay loans, or Pass.
 4. When everyone has used their opportunities, the round closes. The Chairman of a company (largest holder) may cancel one negative card. Reveal results: company prices move by the combined cards.
