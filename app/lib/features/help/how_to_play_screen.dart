@@ -41,18 +41,34 @@ const List<_Section> _sections = <_Section>[
     'Before prices are calculated, the Chairman may cancel the single worst '
         'card against that company.',
   ]),
-  _Section('Action cards', <String>[
-    'Currency +10%: you gain 10% of your cash. Currency -10%: a chosen '
-        'rival loses 10% of theirs.',
+  _Section('Action cards: when to play them', <String>[
+    'Every action card shows a badge. Tap "How it works" on a card for a '
+        'plain explanation, and you see the exact result before you confirm.',
+    'YOUR TURN cards (use up your one action): Loan on Stock, Dividend, '
+        'Rights Issue.',
+    'ROUND END cards: Fraud, Buyer / Seller Circuit Filter, Currency +10% / '
+        '-10% and Price Rewind. After the last trade you get a "Round-end '
+        'cards" window. Play them there, then the host taps Reveal results.',
+  ]),
+  _Section('What each card does', <String>[
+    'Loan on Stock: pledge shares, borrow 50% of their value. 10% interest '
+        'is added each round and the bank takes the shares after 3 rounds '
+        'unpaid. Pledged shares cannot be sold.',
     'Dividend: every holder of that company, rivals included, gets 5% of '
         'the value of their shares.',
     'Rights Issue: buy extra shares of a company you own at a 20% discount.',
-    'Fraud: that company loses 10% at round end.',
-    'Buyer / Seller circuit filter: limits a company\'s rise / fall to 20% '
-        'for the round.',
-    'Loan on Stock: pledge shares to borrow 50% of their value. 10% interest '
-        'is added each round and the bank takes the shares after 3 rounds '
-        'unpaid. Pledged shares cannot be sold.',
+    'Fraud: the company loses 10% this round.',
+    'Buyer / Seller circuit filter: a company cannot rise / fall more than '
+        '20% this round.',
+    'Currency +10%: you gain 10% of your cash. Currency -10%: a chosen '
+        'rival (or everyone else) loses 10% of their cash.',
+    'Price Rewind: everything that happened to one company\'s price this '
+        'round is undone. It stays at today\'s price.',
+  ]),
+  _Section('Buying and selling', <String>[
+    'Type the number of shares in the box, drag the slider, or tap 25% / '
+        '50% / 75% / Max. The +/- buttons change it by one.',
+    'Tap the smiley by your seat to send an emoji to the table.',
   ]),
   _Section('Prices', <String>[
     'Every company has a lowest and highest price. A company with no '

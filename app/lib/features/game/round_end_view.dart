@@ -9,6 +9,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/trend_badge.dart';
 import '../../game/game_controller.dart';
+import 'card_guide.dart';
+import 'cards_sheet.dart';
 import 'game_card_view.dart';
 import 'game_helpers.dart';
 
@@ -92,6 +94,7 @@ class _DecisionView extends ConsumerWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: AppColors.textMuted),
               ),
+              _RoundEndCards(game: game, ui: ui),
               if (ui.message != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -143,6 +146,99 @@ class _DecisionView extends ConsumerWidget {
       return false;
     }
     return RoundResolver.greatestNegativeEffect(game, company.id) != null;
+  }
+}
+
+/// The round-end window: players may play Fraud, circuit filters, Currency
+/// and Price Rewind cards now, before the prices are calculated.
+class _RoundEndCards extends ConsumerWidget {
+  const _RoundEndCards({required this.game, required this.ui});
+
+  final GameState game;
+  final GameUiState ui;
+
+  List<GameCard> _endCards(String id) => <GameCard>[
+        for (final GameCard c in game.hands[id] ?? const <GameCard>[])
+          if (c.isAction && c.action!.timing == ActionTiming.roundEnd) c,
+      ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<Widget> buttons = <Widget>[];
+    if (ui.mode == LocalMode.passAndPlay) {
+      for (final Player p in game.activePlayers) {
+        if (_endCards(p.id).isEmpty) continue;
+        buttons.add(OutlinedButton.icon(
+          key: Key('endCards-${p.id}'),
+          icon: const Icon(Icons.style),
+          label: Text('${p.name}: play a round-end card'),
+          onPressed: () async {
+            final bool? ok = await showDialog<bool>(
+              context: context,
+              builder: (BuildContext ctx) => AlertDialog(
+                backgroundColor: AppColors.navy800,
+                title: Text('Hand the device to ${p.name}'),
+                content: const Text('Everyone else look away. Their cards '
+                    'will be shown.'),
+                actions: <Widget>[
+                  TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text('Cancel')),
+                  TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: const Text('I am ready')),
+                ],
+              ),
+            );
+            if (ok == true && context.mounted) {
+              showCardsSheet(context, asPlayer: p.id);
+            }
+          },
+        ));
+      }
+    } else {
+      final String? me = ui.viewerId;
+      if (me != null && _endCards(me).isNotEmpty) {
+        buttons.add(OutlinedButton.icon(
+          key: const Key('endCardsMine'),
+          icon: const Icon(Icons.style),
+          label: Text('Play a round-end card (${_endCards(me).length})'),
+          onPressed: () => showCardsSheet(context),
+        ));
+      }
+    }
+
+    final List<Widget> played = <Widget>[
+      for (final PendingAction a in game.pendingActions)
+        Text(
+          '${nameOf(game, a.playerId)} played '
+          '${guideFor(a.kind, game.config.rules).title} on '
+          '${game.findCompany(a.companyId)?.name ?? a.companyId}',
+          style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
+        ),
+    ];
+
+    if (buttons.isEmpty && played.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text('Round-end cards',
+              style: TextStyle(
+                  color: AppColors.gold, fontWeight: FontWeight.w800)),
+          const Text(
+            'Fraud, circuit filters, Currency and Price Rewind are played '
+            'now, before the prices are calculated.',
+            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          ...played,
+          for (final Widget b in buttons)
+            Padding(padding: const EdgeInsets.only(top: 6), child: b),
+        ],
+      ),
+    );
   }
 }
 

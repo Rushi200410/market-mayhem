@@ -67,11 +67,14 @@ void main() {
     });
 
     test('not allowed when trading is closed', () {
+      // A turn card (dividend) cannot be played once trading is closed.
+      // Round-end cards can; see timing_test.dart.
       final GameState end = passUntilRoundEnd(withCard(
-        act('cu', ActionKind.currencyUp),
+        act('dv', ActionKind.dividend),
         trades: 1,
       ));
-      expectRejected(end, play('p1', 'cu'), RejectionCode.wrongPhase);
+      expectRejected(
+          end, play('p1', 'dv', company: 'c1'), RejectionCode.wrongPhase);
     });
 
     test('a rejected card stays in the hand', () {

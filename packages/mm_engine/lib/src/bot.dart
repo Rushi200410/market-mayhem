@@ -153,7 +153,12 @@ class Bot {
       ..._tradeOptions(view, me, personality, difficulty, newCommandId),
       if (difficulty != BotDifficulty.easy &&
           random.nextInt(10000) < personality.actionBp)
-        ..._actionOptions(view, me, newCommandId),
+        ..._actionOptions(
+          view,
+          me,
+          newCommandId,
+          only: game.config.rules.strictTiming ? ActionTiming.yourTurn : null,
+        ),
     ];
     options.sort((_Option a, _Option b) => b.value.compareTo(a.value));
 
@@ -253,11 +258,39 @@ class Bot {
 
   // ---------------------------------------------------------- action cards
 
+  /// Round-end window: the cards this bot wants to play before prices are
+  /// calculated, best first. Empty if none is worth playing.
+  static List<Command> chooseRoundEnd({
+    required PlayerView view,
+    required BotPersonality personality,
+    required BotDifficulty difficulty,
+    required Random random,
+    required String Function() newCommandId,
+  }) {
+    final GameState game = view.publicState;
+    final Player? me = game.findPlayer(view.playerId);
+    if (me == null || !me.isActive || difficulty == BotDifficulty.easy) {
+      return <Command>[];
+    }
+    if (random.nextInt(10000) >= personality.actionBp) return <Command>[];
+    final List<_Option> options = _actionOptions(
+      view,
+      me,
+      newCommandId,
+      only: ActionTiming.roundEnd,
+    )..sort((_Option a, _Option b) => b.value.compareTo(a.value));
+    return <Command>[
+      for (final _Option o in options)
+        if (o.value > 0) o.command,
+    ];
+  }
+
   static List<_Option> _actionOptions(
     PlayerView view,
     Player me,
-    String Function() newId,
-  ) {
+    String Function() newId, {
+    ActionTiming? only,
+  }) {
     final GameState game = view.publicState;
     final List<_Option> out = <_Option>[];
     final int others = game.activePlayers.where((Player q) => q.id != me.id).length;
@@ -266,6 +299,7 @@ class Bot {
     for (final GameCard card in view.myHand) {
       final ActionKind? kind = card.action;
       if (kind == null) continue;
+      if (only != null && kind.timing != only) continue;
 
       switch (kind) {
         case ActionKind.currencyUp:
@@ -428,6 +462,34 @@ class Bot {
                 companyId: floorPick.id,
               ),
               floorValue,
+            ));
+          }
+        case ActionKind.priceRewind:
+          // Undo a predicted fall in a company the bot holds. The bot only
+          // knows its own cards, so it counts half of the saving.
+          final Map<String, int> moves = _signals(view);
+          Company? rewindPick;
+          int rewindValue = 0;
+          for (final Company c in game.companies) {
+            if (c.bankrupt || c.price.minor <= 0) continue;
+            final int heldR = me.sharesOf(c.id);
+            final int dropR = -moves[c.id]!;
+            if (heldR == 0 || dropR <= 0) continue;
+            final int savedR = dropR * heldR ~/ 2;
+            if (savedR > rewindValue) {
+              rewindValue = savedR;
+              rewindPick = c;
+            }
+          }
+          if (rewindPick != null) {
+            out.add(_Option(
+              PlayActionCard(
+                commandId: newId(),
+                playerId: me.id,
+                cardId: card.id,
+                companyId: rewindPick.id,
+              ),
+              rewindValue,
             ));
           }
         case ActionKind.loanOnStock:

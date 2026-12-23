@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mm_engine/mm_engine.dart';
 
@@ -30,6 +31,25 @@ class _TradeSheet extends ConsumerStatefulWidget {
 
 class _TradeSheetState extends ConsumerState<_TradeSheet> {
   int _qty = 1;
+  late final TextEditingController _field = TextEditingController(text: '1');
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  /// Sets the quantity from a button or the slider and mirrors it in the box.
+  void _set(int value) {
+    setState(() => _qty = value);
+    final String text = '$value';
+    if (_field.text != text) {
+      _field.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +72,7 @@ class _TradeSheetState extends ConsumerState<_TradeSheet> {
       max = (me.holdings[company.id] ?? 0) - me.pledgedShares(company.id);
     }
     if (max < 0) max = 0;
-    final int qty = _qty > max ? (max < 1 ? 1 : max) : _qty;
+    final int qty = _qty > max ? (max < 1 ? 1 : max) : (_qty < 1 ? 1 : _qty);
     final Money total = company.price.times(qty);
 
     return Padding(
@@ -77,29 +97,83 @@ class _TradeSheetState extends ConsumerState<_TradeSheet> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
               IconButton.filledTonal(
-                onPressed: qty > 1 ? () => setState(() => _qty = qty - 1) : null,
+                onPressed: qty > 1 ? () => _set(qty - 1) : null,
                 icon: const Icon(Icons.remove),
               ),
               SizedBox(
-                width: 90,
-                child: Text('$qty',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800)),
+                width: 120,
+                child: TextField(
+                  key: const Key('qtyField'),
+                  controller: _field,
+                  enabled: max > 0,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(7),
+                  ],
+                  style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Shares',
+                  ),
+                  onChanged: (String t) {
+                    // Typing is free; the number is kept inside 1..max.
+                    final int? n = int.tryParse(t);
+                    if (n == null) return;
+                    final int fixed = n > max ? max : (n < 1 ? 1 : n);
+                    setState(() => _qty = fixed);
+                    if (fixed != n) _set(fixed);
+                  },
+                ),
               ),
               IconButton.filledTonal(
-                onPressed: qty < max ? () => setState(() => _qty = qty + 1) : null,
+                onPressed: qty < max ? () => _set(qty + 1) : null,
                 icon: const Icon(Icons.add),
               ),
               const SizedBox(width: 8),
               TextButton(
-                onPressed: max > 0 ? () => setState(() => _qty = max) : null,
+                onPressed: max > 0 ? () => _set(max) : null,
                 child: const Text('Max'),
               ),
             ],
           ),
+          if (max > 1)
+            Slider(
+              key: const Key('qtySlider'),
+              min: 1,
+              max: max.toDouble(),
+              divisions: max > 1 && max <= 1000 ? max - 1 : null,
+              value: qty.toDouble().clamp(1.0, max.toDouble()).toDouble(),
+              label: '$qty',
+              onChanged: (double v) => _set(v.round()),
+            ),
+          if (max > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                const Text('1',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                Wrap(spacing: 6, children: <Widget>[
+                  for (final int pct in <int>[25, 50, 75])
+                    ActionChip(
+                      key: Key('pct$pct'),
+                      label: Text('$pct%'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        final int v = (max * pct / 100).round();
+                        _set(v < 1 ? 1 : v);
+                      },
+                    ),
+                ]),
+                Text('$max',
+                    style: const TextStyle(
+                        color: AppColors.textMuted, fontSize: 12)),
+              ],
+            ),
           const SizedBox(height: 8),
           Text('Total ${rupees(total)}',
               textAlign: TextAlign.center,

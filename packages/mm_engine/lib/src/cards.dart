@@ -14,6 +14,35 @@ enum ActionKind {
   sellerCircuitFilter,
   currencyUp,
   currencyDown,
+  priceRewind,
+}
+
+/// When an action card may be played.
+enum ActionTiming {
+  /// As your one action during a trading turn.
+  yourTurn,
+
+  /// In the round-end window, after the cards are opened and before the
+  /// prices are calculated.
+  roundEnd,
+}
+
+extension ActionKindTiming on ActionKind {
+  ActionTiming get timing {
+    switch (this) {
+      case ActionKind.loanOnStock:
+      case ActionKind.dividend:
+      case ActionKind.rightsIssue:
+        return ActionTiming.yourTurn;
+      case ActionKind.fraud:
+      case ActionKind.buyerCircuitFilter:
+      case ActionKind.sellerCircuitFilter:
+      case ActionKind.currencyUp:
+      case ActionKind.currencyDown:
+      case ActionKind.priceRewind:
+        return ActionTiming.roundEnd;
+    }
+  }
 }
 
 /// A card in the deck. Three shapes:

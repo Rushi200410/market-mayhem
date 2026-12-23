@@ -76,11 +76,11 @@ void main() {
 
     test('has the expected size and unique ids', () {
       final List<GameCard> deck = buildStandardDeck(sixCompanies());
-      // 6 companies * 8 cards + 4 market cards + 8 action cards
-      expect(deck, hasLength(60));
-      expect(deck.map((GameCard c) => c.id).toSet(), hasLength(60));
+      // 6 companies * 8 cards + 4 market cards + 9 action cards
+      expect(deck, hasLength(61));
+      expect(deck.map((GameCard c) => c.id).toSet(), hasLength(61));
       expect(deck.where((GameCard c) => c.isPassive), hasLength(52));
-      expect(deck.where((GameCard c) => c.isAction), hasLength(8));
+      expect(deck.where((GameCard c) => c.isAction), hasLength(9));
     });
 
     test('contains every action kind', () {
@@ -110,8 +110,8 @@ void main() {
 
     test('several sets keep ids unique', () {
       final List<GameCard> deck = buildStandardDeck(sixCompanies(), sets: 3);
-      expect(deck, hasLength(180));
-      expect(deck.map((GameCard c) => c.id).toSet(), hasLength(180));
+      expect(deck, hasLength(183));
+      expect(deck.map((GameCard c) => c.id).toSet(), hasLength(183));
     });
 
     test('the action list can be limited', () {
@@ -132,7 +132,7 @@ void main() {
       for (final Player p in s.players) {
         expect(s.hands[p.id], hasLength(6));
       }
-      expect(s.deck, hasLength(60 - 24));
+      expect(s.deck, hasLength(61 - 24));
     });
   });
 

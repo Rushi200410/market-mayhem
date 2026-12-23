@@ -5,29 +5,47 @@ import 'package:mm_engine/mm_engine.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../game/game_controller.dart';
+import 'card_guide.dart';
 import 'game_card_view.dart';
 
 /// Shows the current viewer's private cards, with a hide toggle.
-void showCardsSheet(BuildContext context) {
+///
+/// [asPlayer] is used at round end in Pass & Play, where nobody's turn is
+/// current: it names whose cards to show.
+void showCardsSheet(BuildContext context, {String? asPlayer}) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.navy800,
-    builder: (BuildContext ctx) => const _CardsSheet(),
+    builder: (BuildContext ctx) => _CardsSheet(asPlayer: asPlayer),
   );
 }
 
 class _CardsSheet extends ConsumerWidget {
-  const _CardsSheet();
+  const _CardsSheet({this.asPlayer});
+
+  final String? asPlayer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final GameUiState ui = ref.watch(gameControllerProvider);
     final GameState? game = ui.game;
-    final String? viewer = ui.viewerId;
+    final String? viewer = asPlayer ?? ui.viewerId;
     if (game == null || viewer == null) return const SizedBox.shrink();
     final PlayerView view = viewFor(game, viewer);
     final bool myTurn = game.currentPlayerId == viewer;
+    final bool endWindow =
+        game.phase == GamePhase.roundEnd && !game.roundResolved;
+    final bool strict = game.config.rules.strictTiming;
+
+    // Which action cards may be played right now.
+    bool canPlay(GameCard card) {
+      final ActionKind? kind = card.action;
+      if (kind == null) return false;
+      if (endWindow) return kind.timing == ActionTiming.roundEnd;
+      if (!myTurn) return false;
+      return !strict || kind.timing == ActionTiming.yourTurn;
+    }
 
     return DraggableScrollableSheet(
       expand: false,
@@ -79,7 +97,8 @@ class _CardsSheet extends ConsumerWidget {
                           game: game,
                           card: card,
                           faceDown: !ui.cardsVisible,
-                          canPlay: myTurn && card.isAction,
+                          canPlay: canPlay(card),
+                          asPlayer: viewer,
                         ),
                     ],
                   ),
@@ -99,12 +118,14 @@ class _CardSlot extends ConsumerWidget {
     required this.card,
     required this.faceDown,
     required this.canPlay,
+    required this.asPlayer,
   });
 
   final GameState game;
   final GameCard card;
   final bool faceDown;
   final bool canPlay;
+  final String asPlayer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,11 +133,31 @@ class _CardSlot extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         GameCardView(game: game, card: card, faceDown: faceDown),
-        if (card.isAction && !faceDown)
-          TextButton(
-            onPressed: canPlay ? () => _play(context, ref) : null,
-            child: const Text('Play'),
+        if (card.isAction && !faceDown) ...<Widget>[
+          const SizedBox(height: 4),
+          TimingChip(card.action!.timing),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextButton(
+                onPressed: () =>
+                    showCardGuide(context, card.action!, game.config.rules),
+                child: const Text('How it works'),
+              ),
+              TextButton(
+                onPressed: canPlay ? () => _play(context, ref) : null,
+                child: const Text('Play'),
+              ),
+            ],
           ),
+          if (!canPlay)
+            Text(
+              card.action!.timing == ActionTiming.roundEnd
+                  ? 'Play when the round ends'
+                  : 'Play on your turn',
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
+            ),
+        ],
       ],
     );
   }
@@ -130,30 +171,25 @@ class _CardSlot extends ConsumerWidget {
         kind == ActionKind.rightsIssue || kind == ActionKind.loanOnStock;
     final bool needsTarget = kind == ActionKind.currencyDown;
 
-    String? companyId;
-    String? target;
-    int? qty;
-
-    if (needsCompany || needsQty || needsTarget) {
-      final _ActionChoice? choice = await showDialog<_ActionChoice>(
-        context: context,
-        builder: (BuildContext ctx) => _ActionDialog(
-          game: game,
-          me: ref.read(gameControllerProvider).viewerId,
-          card: card,
-          needsCompany: needsCompany,
-          needsQty: needsQty,
-          needsTarget: needsTarget,
-        ),
-      );
-      if (choice == null) return;
-      companyId = choice.companyId;
-      target = choice.target;
-      qty = choice.quantity;
-    }
+    // Every card asks for confirmation, with what it does and the result.
+    final _ActionChoice? choice = await showDialog<_ActionChoice>(
+      context: context,
+      builder: (BuildContext ctx) => _ActionDialog(
+        game: game,
+        me: asPlayer,
+        card: card,
+        needsCompany: needsCompany,
+        needsQty: needsQty,
+        needsTarget: needsTarget,
+      ),
+    );
+    if (choice == null) return;
 
     ctl.playAction(card.id,
-        companyId: companyId, quantity: qty, targetPlayerId: target);
+        companyId: choice.companyId,
+        quantity: choice.quantity,
+        targetPlayerId: choice.target,
+        asPlayer: asPlayer);
     if (context.mounted) {
       Navigator.of(context).popUntil(ModalRoute.withName('/game'));
     }
@@ -203,15 +239,28 @@ class _ActionDialogState extends State<_ActionDialog> {
   Widget build(BuildContext context) {
     final GameState game = widget.game;
     final String? me = widget.me;
+    final Player? self = me == null ? null : game.findPlayer(me);
+    final String? preview = self == null
+        ? null
+        : previewFor(
+            game,
+            self,
+            widget.card.action!,
+            companyId: _company,
+            quantity: widget.needsQty ? int.tryParse(_qty.text.trim()) : null,
+            targetId: _target,
+          );
     return AlertDialog(
       backgroundColor: AppColors.navy800,
       title: Text(widget.card.name,
           style: const TextStyle(color: AppColors.gold)),
-      content: Column(
+      content: SingleChildScrollView(
+       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(widget.card.description,
-              style: const TextStyle(color: AppColors.textMuted)),
+          GuideBody(
+              guide: guideFor(widget.card.action!, game.config.rules)),
           const SizedBox(height: 12),
           if (widget.needsCompany)
             DropdownButtonFormField<String>(
@@ -228,6 +277,7 @@ class _ActionDialogState extends State<_ActionDialog> {
               controller: _qty,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'Shares'),
+              onChanged: (_) => setState(() {}),
             ),
           if (widget.needsTarget)
             DropdownButtonFormField<String?>(
@@ -241,7 +291,23 @@ class _ActionDialogState extends State<_ActionDialog> {
               ],
               onChanged: (String? v) => setState(() => _target = v),
             ),
+          if (preview != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.gold),
+              ),
+              child: Text('Result: $preview',
+                  key: const Key('cardPreview'),
+                  style: const TextStyle(color: AppColors.textPrimary)),
+            ),
+          ],
         ],
+      ),
       ),
       actions: <Widget>[
         TextButton(

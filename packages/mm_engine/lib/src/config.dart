@@ -29,6 +29,7 @@ class ActionRules {
     this.loanLtvBp = 5000,
     this.loanInterestBp = 1000,
     this.loanMaxRounds = 3,
+    this.strictTiming = false,
   });
 
   /// Currency +10%: cash gained by the player who plays it.
@@ -63,6 +64,12 @@ class ActionRules {
 
   /// Loan: rounds after which an unpaid loan defaults.
   final int loanMaxRounds;
+
+  /// When true, round-end cards (fraud, filters, currency, rewind) can only
+  /// be played in the round-end window, and turn cards only on your turn.
+  /// Off by default so older code and tests behave as before; the app turns
+  /// it on.
+  final bool strictTiming;
 
   List<String> validate() {
     final List<String> problems = <String>[];

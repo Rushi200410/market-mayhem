@@ -297,3 +297,12 @@ The exact rules I assumed where you did not specify (starting prices, share limi
 | `git push` asks for a password and rejects it | GitHub needs a token, not a password | Part 5, step 6 |
 | Something crashed or looks wrong | Any error | Settings, "Copy problem report", paste it in a message to me |
 | Saved game will not load | Format changed after an update | Start a new game; the app says so and carries on |
+
+
+## New in this version
+- Type the number of shares to buy or sell (plus slider and quick buttons).
+- Action cards explain themselves; round-end cards (Fraud, filters, Currency, Price Rewind) are played in a window after the last trade.
+- Emoji reactions, a livelier background and a new logo. Run `dart run flutter_launcher_icons` once to put the logo on your phone (docs/RELEASING.md).
+
+## Downloads for friends
+See [docs/RELEASING.md](docs/RELEASING.md): push a tag like `v0.1.0` and GitHub builds an Android APK and an iOS file on the Releases page.

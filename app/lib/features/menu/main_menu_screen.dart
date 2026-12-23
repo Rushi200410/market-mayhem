@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/routing/app_routes.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/brand_logo.dart';
 import '../../core/widgets/gold_button.dart';
 import '../../core/widgets/market_scaffold.dart';
 import '../../game/game_controller.dart';
@@ -28,7 +29,7 @@ class MainMenuScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Icon(Icons.show_chart, size: 64, color: AppColors.gold),
+                  const BrandLogo(size: 84),
                   const SizedBox(height: 12),
                   const Text(
                     'MARKET MAYHEM',

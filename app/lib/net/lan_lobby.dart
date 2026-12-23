@@ -8,6 +8,7 @@ import 'package:mm_engine/mm_engine.dart';
 import '../features/profile/profile_provider.dart';
 import '../features/settings/settings_provider.dart';
 import '../game/game_controller.dart';
+import '../game/reactions.dart';
 import 'lan_client_socket.dart';
 import 'lan_discovery.dart';
 import 'lan_host_server.dart';
@@ -366,6 +367,30 @@ class LanLobbyController extends Notifier<LanLobbyState> {
     }
   }
 
+  /// Host: shows a reaction here and sends it to every player.
+  void _shareReaction(String seat, String emoji) {
+    ref.read(reactionsProvider.notifier).show(seat, emoji);
+    final HostServer? server = _server;
+    if (server == null) return;
+    final Map<String, dynamic> message = <String, dynamic>{
+      't': Msg.react,
+      'p': seat,
+      'e': emoji,
+    };
+    for (final HostConnection c in _seatToConn.values) {
+      server.send(c, message);
+    }
+  }
+
+  /// This phone's player throws an emoji (host or player).
+  void sendReaction(String emoji) {
+    if (_server != null) {
+      _shareReaction(state.mySeatId ?? 'p1', emoji);
+    } else {
+      _client?.send(<String, dynamic>{'t': Msg.react, 'e': emoji});
+    }
+  }
+
   void _broadcastLobby() {
     final HostServer? server = _server;
     if (server == null) return;
@@ -388,6 +413,11 @@ class LanLobbyController extends Notifier<LanLobbyState> {
     switch (message['t']) {
       case Msg.join:
         _onJoin(server, from, message);
+      case Msg.react:
+        final String? who = _connToSeat[from.id];
+        final Object? e = message['e'];
+        if (who == null || e is! String) return;
+        _shareReaction(who, e);
       case Msg.command:
         final String? seat = _connToSeat[from.id];
         if (seat == null) return;
@@ -681,6 +711,12 @@ class LanLobbyController extends Notifier<LanLobbyState> {
           if (!state.started) state = state.copyWith(started: true);
         } catch (_) {
           // A bad view is ignored; the next one will replace it.
+        }
+      case Msg.react:
+        final Object? who = m['p'];
+        final Object? e = m['e'];
+        if (who is String && e is String) {
+          ref.read(reactionsProvider.notifier).show(who, e);
         }
       case Msg.reject:
         final Object? text = m['message'];

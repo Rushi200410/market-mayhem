@@ -171,6 +171,17 @@ class RoundResolver {
       }
     }
 
+    // Price Rewind: undo this round's whole move for the company.
+    for (final PendingAction a in state.pendingActions) {
+      if (a.kind != ActionKind.priceRewind) continue;
+      for (final _Work w in works) {
+        if (w.company.id != a.companyId || w.company.bankrupt) continue;
+        final Money net = w.cardTotal + w.fraudAdjustment + w.circuitAdjustment;
+        w.circuitAdjustment = w.circuitAdjustment - net;
+        w.circuitNote = 'Price Rewind: this round\'s move was undone';
+      }
+    }
+
     // Step 4: company limits.
     for (final _Work w in works) {
       if (w.company.bankrupt) continue;

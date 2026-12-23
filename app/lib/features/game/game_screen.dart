@@ -16,6 +16,14 @@ import '../tour/tour_provider.dart';
 import 'market_board.dart';
 import 'round_end_view.dart';
 
+const List<Color> _roundTints = <Color>[
+  AppColors.teal,
+  AppColors.violet,
+  AppColors.coral,
+  Color(0xFF4DA3FF),
+  AppColors.gold,
+];
+
 /// Switches between handover, trading, round end and final results.
 class GameScreen extends ConsumerWidget {
   const GameScreen({super.key});
@@ -111,6 +119,7 @@ class GameScreen extends ConsumerWidget {
       },
       child: MarketScaffold(
         maxWidth: 900,
+        tint: _roundTints[game.round % _roundTints.length],
         child: Stack(
           children: <Widget>[
             Column(

@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../profile/profile_provider.dart';
 import 'game_helpers.dart';
+import 'reaction_widgets.dart';
 import 'turn_timer_ring.dart';
 
 /// One player's place at the table: avatar, cash, share chips and Chairman
@@ -57,7 +58,9 @@ class PlayerSeat extends StatelessWidget {
 
     final int? cards = game.hands[player.id]?.length;
 
-    return AnimatedContainer(
+    return ReactionBubble(
+      playerId: player.id,
+      child: AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -157,6 +160,7 @@ class PlayerSeat extends StatelessWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }

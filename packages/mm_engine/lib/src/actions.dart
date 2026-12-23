@@ -63,6 +63,7 @@ class ActionEffects {
       case ActionKind.fraud:
       case ActionKind.buyerCircuitFilter:
       case ActionKind.sellerCircuitFilter:
+      case ActionKind.priceRewind:
         return _queue(state, player, card, kind, command);
     }
   }

@@ -13,6 +13,7 @@ import 'activity_feed.dart';
 import 'cards_sheet.dart';
 import 'game_helpers.dart';
 import 'player_seat.dart';
+import 'reaction_widgets.dart';
 import 'players_sheet.dart';
 import 'trade_sheet.dart';
 
@@ -133,7 +134,12 @@ class MarketBoard extends ConsumerWidget {
                 key: ref.read(tourKeysProvider).mySeat,
                 child: seat(me, isMe: true),
               ),
-              _MyInfo(game: game, me: me),
+              Row(
+                children: <Widget>[
+                  Expanded(child: _MyInfo(game: game, me: me)),
+                  const EmojiButton(),
+                ],
+              ),
             ],
           ),
         ),
@@ -400,14 +406,13 @@ class _CompanyTile extends ConsumerWidget {
               color: accent,
             ),
             const SizedBox(height: 2),
-            Text(
-              chairman == null
-                  ? 'No Chairman'
-                  : 'Chairman: ${nameOf(game, chairman)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-            ),
+            if (chairman != null)
+              Text(
+                'Chairman: ${nameOf(game, chairman)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.gold, fontSize: 10),
+              ),
             Text(
               'You own $owned · Bank $available',
               maxLines: 1,

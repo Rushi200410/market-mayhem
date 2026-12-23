@@ -34,3 +34,10 @@ installed. Options, from free to paid:
   free, so it is optional.
 - Another free route: friends use the Android version, or play LAN/online
   with you hosting.
+
+## App icon (logo)
+The new logo (rising candlesticks and arrow) is at `app/assets/icon/icon.png`.
+To put it on the phone's home screen, run once in `app/`:
+`flutter pub get`
+`dart run flutter_launcher_icons`
+This rewrites the icons inside your `android/` and `ios/` folders. Commit them.

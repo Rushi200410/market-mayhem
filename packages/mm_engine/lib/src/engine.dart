@@ -353,8 +353,12 @@ class GameEngine {
     Player player,
     PlayActionCard command,
   ) {
-    final Rejected? notAllowed = _checkTurn(state, player);
-    if (notAllowed != null) return notAllowed;
+    final bool roundEndWindow =
+        state.phase == GamePhase.roundEnd && !state.roundResolved;
+    if (!roundEndWindow) {
+      final Rejected? notAllowed = _checkTurn(state, player);
+      if (notAllowed != null) return notAllowed;
+    }
 
     final List<GameCard> hand = state.hands[player.id] ?? const <GameCard>[];
     final int index = hand.indexWhere((GameCard c) => c.id == command.cardId);
@@ -365,6 +369,22 @@ class GameEngine {
       );
     }
     final GameCard card = hand[index];
+
+    // Timing: turn cards on your turn, round-end cards in the round-end
+    // window (strictTiming also stops round-end cards during turns).
+    final bool endCard = card.action?.timing == ActionTiming.roundEnd;
+    if (roundEndWindow && card.action != null && !endCard) {
+      return const Rejected(
+        RejectionCode.wrongPhase,
+        'This card is played on your turn, not at the end of the round.',
+      );
+    }
+    if (!roundEndWindow && endCard && state.config.rules.strictTiming) {
+      return const Rejected(
+        RejectionCode.wrongPhase,
+        'This card is played at the end of the round, when the cards are opened.',
+      );
+    }
 
     final ActionOutcome outcome =
         ActionEffects.apply(state, player, card, command);
@@ -388,19 +408,30 @@ class GameEngine {
       quantity: outcome.quantity,
       total: outcome.cash,
     );
-    return _finishWithState(
-      prepared,
-      record,
-      command.commandId,
-      <GameEvent>[
-        ActionPlayed(
-          playerId: player.id,
-          cardId: card.id,
-          kind: card.action!,
-          companyId: outcome.companyId,
-        ),
-      ],
-    );
+    final List<GameEvent> leading = <GameEvent>[
+      ActionPlayed(
+        playerId: player.id,
+        cardId: card.id,
+        kind: card.action!,
+        companyId: outcome.companyId,
+      ),
+    ];
+    if (roundEndWindow) {
+      // No turn is used up in the round-end window.
+      final GameState recorded = prepared.copyWith(
+        trades: <TradeRecord>[...prepared.trades, record],
+        processedCommandIds: <String>{
+          ...prepared.processedCommandIds,
+          command.commandId,
+        },
+      );
+      final List<GameEvent> events = <GameEvent>[
+        ...leading,
+        TradeExecuted(record),
+      ];
+      return Applied(recorded, events);
+    }
+    return _finishWithState(prepared, record, command.commandId, leading);
   }
 
   static ApplyResult _cancelNegative(

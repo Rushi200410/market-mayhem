@@ -9,6 +9,7 @@ class Msg {
   // Player -> host
   static const String join = 'join'; // {code, name, avatar, v, token?}
   static const String command = 'cmd'; // {command: {...}}
+  static const String react = 'react'; // player->host {e}; host->all {p, e}
 
   // Host -> player
   static const String welcome = 'welcome'; // {playerId, room, token}

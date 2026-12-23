@@ -278,6 +278,7 @@ class GameController extends Notifier<GameUiState> {
           cardsPerPlayer: setup.cardsPerPlayer,
           maxRounds: setup.maxRounds,
           turnSeconds: settings.turnSeconds,
+          rules: const ActionRules(strictTiming: true),
         ),
         companies: companies,
         players: players,
@@ -780,8 +781,9 @@ class GameController extends Notifier<GameUiState> {
     String? companyId,
     int? quantity,
     String? targetPlayerId,
+    String? asPlayer,
   }) {
-    final String? id = _actor;
+    final String? id = asPlayer ?? _actor;
     if (id == null) return 'Trading is closed.';
     return _send(PlayActionCard(
       commandId: _newId(),
@@ -843,6 +845,7 @@ class GameController extends Notifier<GameUiState> {
     final GameState? initial = state.game;
     if (initial == null) return 'No game is running.';
     GameState game = initial;
+    if (_hostsBots) game = _botRoundEndCards(game);
 
     for (final Company company in initial.companies) {
       final String? chairman = chairmanOf(game, company.id);
@@ -872,6 +875,27 @@ class GameController extends Notifier<GameUiState> {
       return null;
     }
     return (result as Rejected).message;
+  }
+
+  /// Computer players play their round-end cards (fraud, filters, rewind,
+  /// currency) before the prices are calculated.
+  GameState _botRoundEndCards(GameState start) {
+    GameState game = start;
+    for (final Player p in start.activePlayers) {
+      if (state.humanIds.contains(p.id)) continue;
+      final List<Command> wishes = Bot.chooseRoundEnd(
+        view: viewFor(game, p.id),
+        personality: _personalities[p.id] ?? botPersonalities.first,
+        difficulty: _difficulty,
+        random: _random,
+        newCommandId: _newId,
+      );
+      for (final Command wish in wishes) {
+        final ApplyResult r = GameEngine.apply(game, wish);
+        if (r is Applied) game = r.state;
+      }
+    }
+    return game;
   }
 
   /// Leaves the round summary and starts the next round (or finishes the game

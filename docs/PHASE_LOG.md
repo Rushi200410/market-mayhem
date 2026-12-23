@@ -310,3 +310,10 @@ I could not deploy this for you (it needs your account), and I have not run it o
 - First-time tour (features/tour): dimmed overlay with a cut-out around Buy, Sell, Pass, My cards, Players, with "do not" warnings. Saved flag mm.tourSeen.v1; replay from How to play.
 - How to play: picture lessons using drawn mock screens with numbered callouts. Real screenshots can be added later as assets.
 - New tests: tour_test.dart (flag, skip, full walk-through, tile paint regression), one more in navigation_test.dart.
+
+## Phase 13 (player feedback)
+- Buy/Sell: type the quantity, slider, 25/50/75%, Max, +/-.
+- Action cards: how-it-works text, timing badges, result preview; round-end card window; new Price Rewind card (engine `ActionTiming`, `strictTiming`, `chooseRoundEnd` for bots).
+- Emoji reactions (10 emojis, shown on the seat for 3 seconds, shared in LAN/online).
+- Lighter indigo palette, slowly moving background that changes colour each round, new drawn logo and app icon (`app/assets/icon/icon.png`), tidier company cards.
+- New tests: engine `timing_test.dart`, app `improvements_test.dart`.

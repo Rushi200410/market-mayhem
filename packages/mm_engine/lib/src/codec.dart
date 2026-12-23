@@ -148,6 +148,7 @@ class Codec {
           'loanLtvBp': c.rules.loanLtvBp,
           'loanInterestBp': c.rules.loanInterestBp,
           'loanMaxRounds': c.rules.loanMaxRounds,
+          'strictTiming': c.rules.strictTiming,
         },
       };
 
@@ -182,6 +183,7 @@ class Codec {
         loanLtvBp: _int(r['loanLtvBp'], 'loanLtvBp'),
         loanInterestBp: _int(r['loanInterestBp'], 'loanInterestBp'),
         loanMaxRounds: _int(r['loanMaxRounds'], 'loanMaxRounds'),
+        strictTiming: r['strictTiming'] == true,
       ),
     );
     final List<String> problems = config.validate();

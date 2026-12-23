@@ -28,6 +28,7 @@ const Map<ActionKind, String> _actionNames = <ActionKind, String>{
   ActionKind.sellerCircuitFilter: 'Seller Circuit Filter',
   ActionKind.currencyUp: 'Currency +10%',
   ActionKind.currencyDown: 'Currency -10%',
+  ActionKind.priceRewind: 'Price Rewind',
 };
 
 const Map<ActionKind, String> _actionDescriptions = <ActionKind, String>{
@@ -39,6 +40,7 @@ const Map<ActionKind, String> _actionDescriptions = <ActionKind, String>{
   ActionKind.sellerCircuitFilter: 'Limits how far a company can fall this round.',
   ActionKind.currencyUp: 'Your cash grows.',
   ActionKind.currencyDown: 'Opponents lose part of their cash.',
+  ActionKind.priceRewind: 'Undo this round\'s price move for one company.',
 };
 
 /// Builds a ready-made deck. Per set it contains, for every company, four

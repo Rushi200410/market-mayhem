@@ -115,3 +115,10 @@ All IMPLEMENTED in the engine (Phase 5a):
 ## Saving (Phase 9)
 - One autosave slot for Single Player and Pass & Play. The engine's `Codec.saveToJson` includes hands, deck and seed; views sent to other phones still never do.
 - History keeps the newest 30 finished games (including hosted LAN/online games).
+
+## Action card timing (Phase 13)
+- **Your turn** cards (use your one action): Loan on Stock, Dividend, Rights Issue.
+- **Round end** cards: Fraud, Buyer and Seller Circuit Filter, Currency +10%, Currency -10%, and the new **Price Rewind** (one company's price move for the round is undone; it stays at today's price).
+- After the last trade the game shows a round-end window. Anyone may play round-end cards (no turn is used up). Then the host taps Reveal results. Computer players play theirs just before the reveal.
+- The engine rule is `ActionRules.strictTiming`. The app turns it on; it is off by default in the engine so older tests keep their meaning.
+- Each action card now has a plain "How it works" text and a live result preview before you confirm.
